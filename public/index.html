@@ -1,0 +1,2610 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>IRONCLAD // Squad Gym &amp; Grindset Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            obsidian: '#0b0f19',
+            panel: '#111827',
+            card: '#161e2e',
+            cobalt: '#3b82f6',
+            blaze: '#f97316',
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    html { -webkit-tap-highlight-color: transparent; }
+    button, a, select { touch-action: manipulation; }
+    @media (max-width: 767px) {
+      input, select, textarea { font-size: 16px !important; }
+    }
+    .pb-safe { padding-bottom: max(0.45rem, env(safe-area-inset-bottom)); }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid #3b82f6;
+      outline-offset: 2px;
+    }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #0b0f19;
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+    .glass {
+      background: rgba(17, 24, 39, 0.80);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    
+    @keyframes pulseRing {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
+        .animate-pulse-ring { animation: pulseRing 2s infinite; }
+    .smooth-collapse {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.28s ease;
+    }
+    .smooth-collapse.open {
+      grid-template-rows: 1fr;
+    }
+    .smooth-collapse > div {
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#0b0f19] text-zinc-100 selection:bg-blue-500 selection:text-white">
+
+  <!-- Top Navigation & Active User Bar -->
+  <header class="sticky top-0 z-40 glass border-b border-zinc-800/80">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white">
+          <i data-lucide="dumbbell" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-black tracking-tight text-base sm:text-lg text-white">IRONCLAD</span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Zero excuses. Track lifts, climb the scoreboard.</p>
+        </div>
+      </div>
+
+      <!-- Right Controls: Rest Timer + Profile/Settings Icon -->
+      <div class="flex items-center gap-2">
+        <button id="openTimerBtn" aria-label="Rest Timer" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-xs font-semibold text-zinc-200 transition">
+          <i data-lucide="timer" class="w-3.5 h-3.5 text-cyan-400"></i>
+          <span id="headerTimerText" class="tabular-nums">01:30</span>
+        </button>
+        <button id="openProfileBtn" aria-label="Account &amp; Settings" class="w-9 h-9 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 flex items-center justify-center text-zinc-200 overflow-hidden transition">
+          <i data-lucide="user-cog" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Desktop Navigation Tabs -->
+    <nav class="hidden md:block max-w-7xl mx-auto px-6 pb-2.5 overflow-x-auto no-scrollbar">
+      <div id="navTabs" class="flex items-center gap-1.5 min-w-max"></div>
+    </nav>
+  </header>
+
+  <!-- Auth Modal (opens when guest tries to log/save or clicks Sign In) -->
+  <div id="authScreen" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="glass rounded-2xl w-full max-w-md p-6 border border-zinc-700 relative">
+      <button id="closeAuthBtn" aria-label="Close" class="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+      <div class="flex items-center gap-2.5 mb-5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white">
+          <i data-lucide="dumbbell" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-black text-white">IRONCLAD</h1>
+          <p id="authSubtitle" class="text-xs text-slate-400">Sign in or create an account to save your progress</p>
+        </div>
+      </div>
+
+      <div class="flex gap-2 p-1 rounded-xl bg-zinc-900 border border-zinc-800 mb-5">
+        <button id="showLoginTab" class="flex-1 py-2 rounded-lg text-xs font-bold bg-blue-500 text-white">Log In</button>
+        <button id="showRegisterTab" class="flex-1 py-2 rounded-lg text-xs font-bold text-zinc-400 hover:text-white">Create Account</button>
+      </div>
+
+      <form id="loginForm" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 mb-1">Username</label>
+          <input id="loginUser" type="text" required placeholder="alex_lifts" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 mb-1">Password</label>
+          <input id="loginPass" type="password" required placeholder="••••••••" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-sm transition">Log In</button>
+      </form>
+
+      <form id="registerForm" class="space-y-3 hidden">
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 mb-1">Username</label>
+          <input id="regUser" type="text" required placeholder="alex_lifts" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 mb-1">Display Name</label>
+          <input id="regName" type="text" required placeholder="Alex" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 mb-1">Password (min 4 chars)</label>
+          <input id="regPass" type="password" minlength="4" required placeholder="••••••••" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-sm transition">Create Account</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-5 pb-24 md:pb-12">
+    <!-- Dynamic Tab Content -->
+    <div id="appContent"></div>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav aria-label="Mobile navigation" class="md:hidden fixed bottom-0 inset-x-0 z-40 glass border-t border-zinc-800/90 px-1.5 pt-1.5 pb-safe">
+    <div id="mobileNavTabs" class="grid grid-cols-7 gap-0.5"></div>
+  </nav>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-20 md:bottom-5 right-3 sm:right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Rest Timer Modal -->
+  <div id="timerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="glass rounded-2xl w-full max-w-sm p-5 border border-zinc-700">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-extrabold text-lg flex items-center gap-2">
+          <i data-lucide="timer" class="w-5 h-5 text-cyan-400"></i> Rest Timer
+        </h3>
+        <button id="closeTimerBtn" class="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="text-center py-4">
+        <div id="timerDisplay" class="text-5xl font-black tracking-tight text-white tabular-nums">01:30</div>
+        <p class="text-xs text-zinc-400 mt-1">Lock in between sets. Don't doomscroll.</p>
+      </div>
+      <div class="grid grid-cols-4 gap-2 mb-4">
+        <button data-preset="45" class="timer-preset py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold">45s</button>
+        <button data-preset="60" class="timer-preset py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold">60s</button>
+        <button data-preset="90" class="timer-preset py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold">90s</button>
+        <button data-preset="120" class="timer-preset py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold">2m</button>
+      </div>
+      <div class="flex gap-2">
+        <button id="timerToggleBtn" class="flex-1 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-extrabold text-sm transition">Start</button>
+        <button id="timerResetBtn" class="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-sm transition">Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Friend Modal -->
+  <div id="addFriendModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="glass rounded-2xl w-full max-w-md p-5 border border-zinc-700">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-extrabold text-lg">Add Friend to the Squad</h3>
+        <button id="closeAddFriendBtn" class="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="addFriendForm" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 mb-1">Name / Nickname</label>
+          <input id="newFriendName" type="text" required placeholder="e.g. Hamza" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-zinc-400 mb-1">Bodyweight (kg)</label>
+            <input id="newFriendWeight" type="number" step="0.5" min="30" max="250" value="72" required class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-zinc-400 mb-1">Daily Protein Goal (g)</label>
+            <input id="newFriendProtein" type="number" min="40" max="350" value="140" required class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 mb-1">Badge Color</label>
+          <select id="newFriendEmoji" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-sm focus:outline-none focus:border-blue-500">
+            <option value="bg-blue-500">Cobalt Blue</option>
+            <option value="bg-orange-500">Blaze Orange</option>
+            <option value="bg-indigo-500">Electric Indigo</option>
+            <option value="bg-sky-500">Sky Cyan</option>
+            <option value="bg-rose-500">Crimson Red</option>
+          </select>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-extrabold text-sm transition mt-2">
+          Recruit to Squad
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Profile Setup & Customization Modal -->
+  <div id="profileModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+    <div class="glass rounded-2xl w-full max-w-lg p-5 sm:p-6 border border-zinc-700 my-auto">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 id="profileModalTitle" class="font-extrabold text-lg text-white">Settings &amp; Profile</h3>
+          <p class="text-xs text-zinc-400">Customize your profile, body stats, and account sync.</p>
+        </div>
+        <button id="closeProfileBtn" aria-label="Close settings" class="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-zinc-900 border border-zinc-800 mb-4">
+        <button type="button" data-prof-tab="info" class="prof-sec-btn py-1.5 rounded-lg text-xs font-bold bg-blue-500 text-white">Profile</button>
+        <button type="button" data-prof-tab="stats" class="prof-sec-btn py-1.5 rounded-lg text-xs font-bold text-zinc-400 hover:text-white">Body &amp; Goals</button>
+        <button type="button" data-prof-tab="account" class="prof-sec-btn py-1.5 rounded-lg text-xs font-bold text-zinc-400 hover:text-white">Account</button>
+      </div>
+
+      <form id="profileForm" class="space-y-4">
+        <div id="profSecInfo" class="space-y-3.5">
+          <div class="flex items-center gap-4">
+            <div id="profAvatarPreview" class="w-16 h-16 rounded-2xl bg-blue-500 text-white font-black text-xl flex items-center justify-center overflow-hidden shrink-0 border border-zinc-700"></div>
+            <div class="flex-1">
+              <label class="block text-xs font-semibold text-zinc-400 mb-1">Profile Picture</label>
+              <input id="profAvatarInput" type="file" accept="image/*" class="w-full text-xs text-zinc-300 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-zinc-800 file:text-blue-400 hover:file:bg-zinc-700" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-zinc-400 mb-1">Display Name</label>
+              <input id="profName" type="text" required class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-zinc-400 mb-1">Badge Color</label>
+              <select id="profColor" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold">
+                <option value="bg-blue-500">Cobalt Blue</option>
+                <option value="bg-orange-500">Blaze Orange</option>
+                <option value="bg-indigo-500">Electric Indigo</option>
+                <option value="bg-sky-500">Sky Cyan</option>
+                <option value="bg-rose-500">Crimson Red</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-zinc-400 mb-1">Bio / Goal</label>
+            <input id="profBio" type="text" placeholder="Cutting to 70kg, hitting 100kg bench" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs focus:outline-none focus:border-blue-500" />
+          </div>
+        </div>
+
+        <div id="profSecStats" class="space-y-3.5 hidden">
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-xs font-semibold text-zinc-400 mb-1">Weight (kg)</label>
+              <input id="profWeight" type="number" step="0.5" min="30" max="250" required class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-zinc-400 mb-1">Height (cm)</label>
+              <input id="profHeight" type="number" step="1" min="100" max="240" required class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-zinc-400 mb-1">BMI (Auto)</label>
+              <input id="profBmi" type="number" step="0.1" readonly class="w-full px-3 py-2 rounded-xl bg-zinc-800/80 border border-zinc-700 text-xs font-black text-blue-400" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-zinc-400 mb-1">Gym Experience</label>
+              <select id="profExp" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold">
+                <option value="Just starting">Just starting</option>
+                <option value="3-6 months">3-6 months</option>
+                <option value="6-12 months">6-12 months</option>
+                <option value="1-2 years">1-2 years</option>
+                <option value="2+ years">2+ years</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-zinc-400 mb-1">Training Split</label>
+              <select id="profSplit" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold">
+                <option value="Push / Pull / Legs">Push / Pull / Legs</option>
+                <option value="Upper / Lower">Upper / Lower</option>
+                <option value="Bro Split">Bro Split</option>
+                <option value="Full Body">Full Body</option>
+                <option value="Arnold Split">Arnold Split</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-xs font-semibold text-zinc-400 mb-1">Calories</label>
+              <input id="profCal" type="number" min="1000" max="7000" required class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-zinc-400 mb-1">Protein (g)</label>
+              <input id="profPro" type="number" min="40" max="400" required class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-zinc-400 mb-1">Water (ml)</label>
+              <input id="profWater" type="number" min="1000" max="8000" step="250" required class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold" />
+            </div>
+          </div>
+        </div>
+
+        <div id="profSecAccount" class="space-y-3 hidden">
+          <div class="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold text-white">Sync with Server</div>
+              <div class="text-[11px] text-zinc-400">Pull latest lifts, chat, and photos from your squad.</div>
+            </div>
+            <button type="button" id="refreshBtn" class="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-blue-400 flex items-center gap-1.5 transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Sync
+            </button>
+          </div>
+          <div class="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold text-white">Session</div>
+              <div class="text-[11px] text-zinc-400">Sign out of your account on this device.</div>
+            </div>
+            <button type="button" id="logoutBtn" class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-bold text-rose-300 transition">
+              Log Out
+            </button>
+          </div>
+        </div>
+
+        <button id="saveProfileBtn" type="submit" class="w-full py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-sm transition">Save Changes</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="lightboxModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-md p-4">
+    <div class="max-w-2xl w-full glass rounded-2xl overflow-hidden border border-zinc-700">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
+        <div id="lightboxMeta" class="text-sm font-bold text-white"></div>
+        <button id="closeLightboxBtn" class="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="bg-black flex items-center justify-center max-h-[70vh] overflow-hidden">
+        <img id="lightboxImg" src="" alt="Progress Photo" class="max-w-full max-h-[70vh] object-contain" />
+      </div>
+      <div id="lightboxCaption" class="p-4 text-sm text-zinc-300"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'ironclad_squad_v1';
+
+    const TABS = [
+      { id: 'log', label: 'Daily Grind', icon: 'dumbbell' },
+      { id: 'nutrition', label: 'Fuel & Macros', icon: 'utensils' },
+      { id: 'history', label: 'History', icon: 'calendar-days' },
+      { id: 'scoreboard', label: 'Scoreboard', icon: 'trophy' },
+      { id: 'pics', label: 'Physique Pics', icon: 'camera' },
+      { id: 'chat', label: 'Squad Chat', icon: 'message-square' },
+      { id: 'reminders', label: 'Reminders', icon: 'bell-ring' },
+    ];
+
+    const RANK_TIERS = [
+      { minScore: 20000, name: 'Giga Chad', badge: 'S+', color: 'from-orange-400 via-amber-400 to-yellow-300', text: 'text-orange-300', bg: 'bg-orange-500/15 border-orange-400/40', vibe: 'Peak discipline. Unmatched consistency.' },
+      { minScore: 13000, name: 'Apex Lifter', badge: 'S', color: 'from-blue-400 to-indigo-400', text: 'text-blue-300', bg: 'bg-blue-500/15 border-blue-400/40', vibe: 'Elite strength and relentless work ethic.' },
+      { minScore: 8500,  name: 'Heavy Hitter', badge: 'A', color: 'from-sky-400 to-blue-500', text: 'text-sky-300', bg: 'bg-sky-500/15 border-sky-400/40', vibe: 'Moving serious weight every week.' },
+      { minScore: 5000,  name: 'Iron Regular', badge: 'B', color: 'from-indigo-400 to-violet-400', text: 'text-indigo-300', bg: 'bg-indigo-500/15 border-indigo-400/40', vibe: 'Never skips a session. Reliable grinder.' },
+      { minScore: 2500,  name: 'Gym Rat', badge: 'C', color: 'from-slate-300 to-slate-400', text: 'text-slate-300', bg: 'bg-slate-500/15 border-slate-400/40', vibe: 'Locked into the routine. Respect.' },
+      { minScore: 0,     name: 'NPC', badge: 'D', color: 'from-zinc-500 to-zinc-400', text: 'text-zinc-400', bg: 'bg-zinc-700/30 border-zinc-600/40', vibe: 'Just getting started. Time to build.' },
+    ];
+
+    const EXERCISE_CATALOG = {
+      Chest: [
+        'Bench Press', 'Incline Bench Press', 'Decline Bench Press', 'Incline Dumbbell Press',
+        'Flat Dumbbell Press', 'Dumbbell Flyes', 'Cable Crossover', 'Pec Deck Fly',
+        'Chest Dips', 'Machine Chest Press', 'Push Ups'
+      ],
+      Back: [
+        'Deadlift', 'Barbell Row', 'Pendlay Row', 'T-Bar Row', 'Lat Pulldown',
+        'Close-Grip Lat Pulldown', 'Pull Ups', 'Chin Ups', 'Seated Cable Row',
+        'Single-Arm Dumbbell Row', 'Straight-Arm Pulldown', 'Face Pulls', 'Back Extensions'
+      ],
+      Shoulders: [
+        'Overhead Press', 'Seated Dumbbell Shoulder Press', 'Arnold Press', 'Lateral Raises',
+        'Cable Lateral Raises', 'Front Raises', 'Rear Delt Flyes', 'Reverse Pec Deck',
+        'Upright Row', 'Barbell Shrugs', 'Dumbbell Shrugs'
+      ],
+      Legs: [
+        'Barbell Squat', 'Front Squat', 'Hack Squat', 'Goblet Squat', 'Leg Press',
+        'Romanian Deadlift', 'Sumo Deadlift', 'Bulgarian Split Squat', 'Walking Lunges',
+        'Leg Extension', 'Seated Leg Curl', 'Lying Leg Curl', 'Hip Thrust',
+        'Standing Calf Raise', 'Seated Calf Raise'
+      ],
+      Arms: [
+        'Barbell Curl', 'Dumbbell Bicep Curls', 'Hammer Curls', 'Incline Dumbbell Curl',
+        'Preacher Curl', 'Cable Curl', 'Tricep Pushdown', 'Overhead Tricep Extension',
+        'Skull Crushers', 'Close-Grip Bench Press', 'Tricep Dips', 'Wrist Curls'
+      ],
+      Core: [
+        'Hanging Leg Raises', 'Cable Crunches', 'Ab Wheel Rollout', 'Plank',
+        'Russian Twists', 'Decline Sit Ups', 'Farmers Walk'
+      ]
+    };
+    const EXERCISE_PRESETS = Object.values(EXERCISE_CATALOG).flat();
+
+    function getTodayISO() {
+      const d = new Date();
+      return d.toISOString().split('T')[0];
+    }
+
+    function getWeekdayName(isoDate) {
+      const d = new Date(isoDate + 'T12:00:00');
+      return d.toLocaleDateString('en-US', { weekday: 'long' });
+    }
+    function getPastISO(daysAgo) {
+      const d = new Date();
+      d.setDate(d.getDate() - daysAgo);
+      return d.toISOString().split('T')[0];
+    }
+
+    function createDefaultState() {
+      const today = getTodayISO();
+      const d1 = getPastISO(1), d2 = getPastISO(2), d3 = getPastISO(3), d4 = getPastISO(4), d5 = getPastISO(5);
+      return {
+        activeTab: 'log',
+        activeUserId: 'u1',
+        historyRange: 'all',
+        historySearch: '',
+        compareA: 'u1',
+        compareB: 'u2',
+        compareExercises: ['Bench Press', 'Barbell Squat', 'Deadlift', 'Overhead Press'],
+        selectedSquadMemberId: 'u2',
+        users: [
+          { id: 'u1', name: 'Alex', emoji: 'bg-blue-500', bodyweight: 74, calorieGoal: 2700, proteinGoal: 150, waterGoalMl: 3000, attendanceDays: [d5, d4, d3, d2, d1], baseScore: 1550, isPublic: true },
+          { id: 'u2', name: 'Jordan', emoji: 'bg-orange-500', bodyweight: 81, calorieGoal: 3000, proteinGoal: 175, waterGoalMl: 3500, attendanceDays: [d5, d4, d3, d2, d1, today], baseScore: 2200, isPublic: true },
+          { id: 'u3', name: 'Sam', emoji: 'bg-indigo-500', bodyweight: 77, calorieGoal: 2600, proteinGoal: 155, waterGoalMl: 3000, attendanceDays: [d4, d3, d2, d1], baseScore: 1320, isPublic: true },
+          { id: 'u4', name: 'Chris', emoji: 'bg-sky-500', bodyweight: 69, calorieGoal: 2400, proteinGoal: 135, waterGoalMl: 2500, attendanceDays: [d3, d1], baseScore: 680, isPublic: false },
+        ],
+        workouts: [
+          { id: 'w1', userId: 'u1', date: d1, exercise: 'Bench Press', kg: 75, reps: 8, sets: 4, notes: 'Felt clean, paused last rep' },
+          { id: 'w2', userId: 'u1', date: d1, exercise: 'Incline Dumbbell Press', kg: 28, reps: 10, sets: 3, notes: 'Good chest pump' },
+          { id: 'w3', userId: 'u1', date: d2, exercise: 'Barbell Squat', kg: 105, reps: 6, sets: 4, notes: 'Deep ATG reps' },
+          { id: 'w4', userId: 'u2', date: today, exercise: 'Deadlift', kg: 150, reps: 5, sets: 3, notes: 'Light weight baby' },
+          { id: 'w5', userId: 'u2', date: d1, exercise: 'Bench Press', kg: 95, reps: 6, sets: 4, notes: 'New PR attempt soon' },
+          { id: 'w6', userId: 'u2', date: d2, exercise: 'Barbell Squat', kg: 130, reps: 5, sets: 4, notes: 'Beltless grind' },
+          { id: 'w7', userId: 'u3', date: d1, exercise: 'Overhead Press', kg: 55, reps: 8, sets: 4, notes: 'Shoulders fried' },
+          { id: 'w8', userId: 'u3', date: d2, exercise: 'Lat Pulldown', kg: 70, reps: 10, sets: 4, notes: 'Wide grip' },
+          { id: 'w9', userId: 'u4', date: d1, exercise: 'Bicep Curls', kg: 14, reps: 12, sets: 4, notes: 'Arm day' },
+        ],
+        meals: [
+          { id: 'm1', userId: 'u1', date: today, name: '4 Eggs + Paratha + Whey Shake', type: 'Breakfast', calories: 720, protein: 52, carbs: 58, fats: 26 },
+          { id: 'm2', userId: 'u1', date: today, name: 'Chicken Tikka + Rice Bowl', type: 'Lunch', calories: 810, protein: 58, carbs: 88, fats: 18 },
+          { id: 'm3', userId: 'u2', date: today, name: 'Beef Pulao + Double Chicken', type: 'Lunch', calories: 1120, protein: 78, carbs: 110, fats: 36 },
+        ],
+        weightLogs: {
+          [`u1_${d1}`]: 74.2,
+          [`u1_${d2}`]: 74.5,
+          [`u2_${today}`]: 81.0,
+        },
+        waterLogs: {
+          [`u1_${today}`]: 1750,
+          [`u2_${today}`]: 2500,
+          [`u3_${today}`]: 1500,
+          [`u4_${today}`]: 1000,
+        },
+        pics: [],
+        chat: [
+          { id: 'c1', userId: 'u2', text: 'Just pulled 150kg for 5 reps. Who is catching up today?', time: '18:40', reactions: { '🔥': 2 } },
+          { id: 'c2', userId: 'u3', text: 'Bro chill, I am hitting legs in 30 mins.', time: '18:52', reactions: { '💪': 2 } },
+          { id: 'c3', userId: 'u1', text: 'Locked in. Bench + Chest day incoming!', time: '19:05', reactions: { '🔥': 3 } },
+        ],
+        reminders: [
+          { id: 'r1', userId: 'u1', category: 'water', title: 'Drink 500ml Water', time: '10:00', enabled: true },
+          { id: 'r2', userId: 'u1', category: 'food', title: 'Post-Workout Protein Meal', time: '14:00', enabled: true },
+          { id: 'r3', userId: 'u1', category: 'gym', title: 'Hit the Gym — No Excuses', time: '19:00', enabled: true },
+          { id: 'r4', userId: 'u2', category: 'water', title: 'Hydrate 750ml + Creatine', time: '09:30', enabled: true },
+          { id: 'r5', userId: 'u2', category: 'gym', title: 'Heavy Compound Session', time: '17:30', enabled: true },
+        ],
+
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createDefaultState();
+        const parsed = JSON.parse(raw);
+        const merged = { ...createDefaultState(), ...parsed };
+        if (merged.activeTab === 'chill') merged.activeTab = 'log';
+        if (!Array.isArray(merged.compareExercises) || !merged.compareExercises.length) merged.compareExercises = ['Bench Press', 'Barbell Squat', 'Deadlift', 'Overhead Press'];
+        if (!merged.weightLogs) merged.weightLogs = {};
+        return merged;
+      } catch (e) {
+        return createDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('Storage almost full! Try removing old photos.', 'error');
+      }
+    }
+
+    let state = loadState();
+    let activeCharts = [];
+    function getInitials(name) {
+      return String(name || 'U').trim().charAt(0).toUpperCase();
+    }
+    function getAvatarBg(u) {
+      return (u && u.emoji && u.emoji.startsWith('bg-')) ? u.emoji : 'bg-blue-500';
+    }
+    function renderAvatar(u, sizeClass = 'w-8 h-8 text-sm rounded-lg') {
+      if (u && u.avatarUrl) {
+        return `<img src="${u.avatarUrl}" alt="${escapeHtml(u.name)}" class="${sizeClass} object-cover shrink-0" />`;
+      }
+      return `<span class="${sizeClass} ${getAvatarBg(u)} text-white font-black inline-flex items-center justify-center shrink-0">${getInitials(u ? u.name : 'U')}</span>`;
+    }
+    function getActiveUser() {
+      return state.users.find(u => u.id === state.activeUserId) || state.users[0];
+    }
+
+    function getUserStreak(user) {
+      const set = new Set(user.attendanceDays || []);
+      let streak = 0;
+      let offset = set.has(getTodayISO()) ? 0 : 1;
+      while (true) {
+        const d = getPastISO(offset);
+        if (set.has(d)) {
+          streak++;
+          offset++;
+        } else {
+          break;
+        }
+      }
+      return streak;
+    }
+
+    function getUserScore(user) {
+      const days = (user.attendanceDays || []).length;
+      const streak = getUserStreak(user);
+      const userWorkouts = state.workouts.filter(w => w.userId === user.id);
+      const userMeals = state.meals.filter(m => m.userId === user.id);
+      return (user.baseScore || 0) + (days * 25) + (streak * 10) + (userWorkouts.length * 5) + (userMeals.length * 3);
+    }
+
+    function getLeaderboard() {
+      return [...state.users]
+        .map(u => ({
+          ...u,
+          score: getUserScore(u),
+          streak: getUserStreak(u),
+          daysCount: (u.attendanceDays || []).length,
+          volume: state.workouts.filter(w => w.userId === u.id).reduce((acc, w) => acc + (w.kg * w.reps * w.sets), 0)
+        }))
+        .sort((a, b) => b.score - a.score);
+    }
+
+    function getRankForUser(userId) {
+      const user = state.users.find(u => u.id === userId);
+      if (!user) return RANK_TIERS[RANK_TIERS.length - 1];
+      const score = getUserScore(user);
+      return RANK_TIERS.find(t => score >= t.minScore) || RANK_TIERS[RANK_TIERS.length - 1];
+    }
+
+    function getPlateBreakdown(targetKg) {
+      const kg = Number(targetKg);
+      if (!kg || kg <= 20) return kg === 20 ? 'Empty 20kg bar' : 'Under 20kg bar';
+      let perSide = (kg - 20) / 2;
+      const plates = [25, 20, 15, 10, 5, 2.5, 1.25];
+      const used = [];
+      for (const p of plates) {
+        while (perSide >= p - 0.001) {
+          used.push(p + 'kg');
+          perSide -= p;
+        }
+      }
+      return used.length ? `${used.join(' + ')} per side (20kg bar)` : '';
+    }
+
+    function getLastLift(userId, exerciseName) {
+      const matches = state.workouts
+        .filter(w => w.userId === userId && w.exercise.toLowerCase() === String(exerciseName || '').trim().toLowerCase())
+        .sort((a, b) => b.date.localeCompare(a.date));
+      return matches[0] || null;
+    }
+
+    function calc1RM(kg, reps) {
+      if (!kg || !reps) return 0;
+      if (reps === 1) return kg;
+      return Math.round(kg * (1 + reps / 30));
+    }
+
+    function getBestLift(userId, exerciseName) {
+      const matches = state.workouts.filter(w => w.userId === userId && w.exercise.toLowerCase() === exerciseName.toLowerCase());
+      if (!matches.length) return 0;
+      return Math.max(...matches.map(m => m.kg));
+    }
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-950/95 border-rose-500/50 text-rose-200'
+        : type === 'info'
+        ? 'bg-cyan-950/95 border-cyan-500/50 text-cyan-200'
+        : 'bg-zinc-900/95 border-blue-500/50 text-blue-200';
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all duration-300 ${colors}`;
+      el.innerHTML = `<span class="w-2 h-2 rounded-full ${type === 'error' ? 'bg-rose-400' : type === 'info' ? 'bg-sky-400' : 'bg-blue-400'} shrink-0"></span><span>${escapeHtml(msg)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function destroyCharts() {
+      activeCharts.forEach(c => { try { c.destroy(); } catch (e) {} });
+      activeCharts = [];
+    }
+    let timerSeconds = 90;
+    let timerDefault = 90;
+    let timerInterval = null;
+
+    function playChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const beeps = [
+          { t: 0.00, freq: 880, dur: 0.22 },
+          { t: 0.26, freq: 1046, dur: 0.22 },
+          { t: 0.52, freq: 1318, dur: 0.38 }
+        ];
+        beeps.forEach(b => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(b.freq, ctx.currentTime + b.t);
+          gain.gain.setValueAtTime(0.85, ctx.currentTime + b.t);
+          gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + b.t + b.dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + b.t);
+          osc.stop(ctx.currentTime + b.t + b.dur);
+        });
+      } catch (e) {}
+    }
+
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function updateTimerUI() {
+      const txt = formatTime(timerSeconds);
+      document.getElementById('timerDisplay').textContent = txt;
+      document.getElementById('headerTimerText').textContent = timerInterval ? txt : txt;
+      document.getElementById('timerToggleBtn').textContent = timerInterval ? 'Pause' : 'Start';
+    }
+    function renderHeader() {
+      const openProfBtn = document.getElementById('openProfileBtn');
+      const me = getActiveUser();
+      if (openProfBtn) {
+        if (me && getToken()) {
+          openProfBtn.innerHTML = me.avatarUrl
+            ? `<img src="${me.avatarUrl}" alt="Profile" class="w-full h-full object-cover" />`
+            : `<span class="w-full h-full ${getAvatarBg(me)} text-white text-xs font-black flex items-center justify-center">${getInitials(me.name)}</span>`;
+        } else {
+          openProfBtn.innerHTML = '<i data-lucide="user" class="w-4 h-4"></i>';
+        }
+      }
+
+      const nav = document.getElementById('navTabs');
+      nav.innerHTML = TABS.map(t => {
+        const active = t.id === state.activeTab;
+        return `
+          <button data-tab="${t.id}" class="nav-tab-btn flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap ${
+            active
+              ? 'bg-blue-500 text-white'
+              : 'bg-zinc-900/70 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 border border-zinc-800'
+          }">
+            <i data-lucide="${t.icon}" class="w-3.5 h-3.5"></i>
+            <span>${t.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      const mobileLabels = {
+        log: 'Grind',
+        nutrition: 'Fuel',
+        history: 'History',
+        scoreboard: 'Ranks',
+        pics: 'Pics',
+        chat: 'Chat',
+        reminders: 'Alerts'
+      };
+      const mNav = document.getElementById('mobileNavTabs');
+      if (mNav) {
+        mNav.innerHTML = TABS.map(t => {
+          const active = t.id === state.activeTab;
+          return `
+            <button data-tab="${t.id}" aria-label="${t.label}" class="nav-tab-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold transition ${
+              active ? 'text-blue-400 bg-blue-500/15' : 'text-zinc-400 hover:text-zinc-200'
+            }">
+              <i data-lucide="${t.icon}" class="w-4 h-4 mb-0.5"></i>
+              <span class="truncate max-w-full">${mobileLabels[t.id] || t.label.split(' ')[0]}</span>
+            </button>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderDailyGrind() {
+      const user = getActiveUser();
+      const today = getTodayISO();
+      const checkedInToday = (user.attendanceDays || []).includes(today);
+      const streak = getUserStreak(user);
+      const rank = getRankForUser(user.id);
+      const score = getUserScore(user);
+      const userWorkouts = state.workouts.filter(w => w.userId === user.id).sort((a, b) => b.date.localeCompare(a.date));
+      const todayWorkouts = userWorkouts.filter(w => w.date === today);
+      const totalVolumeToday = todayWorkouts.reduce((s, w) => s + w.kg * w.reps * w.sets, 0);
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-6">
+          <div class="lg:col-span-2 glass rounded-2xl p-5 flex flex-col justify-between">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-2 mb-2">
+                  <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${rank.bg} ${rank.text}">
+                    <span>${rank.badge}</span> <span>${rank.name}</span>
+                  </div>
+                  <button type="button" class="toggle-privacy-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                    user.isPublic !== false
+                      ? 'bg-sky-500/15 text-sky-300 border-sky-400/30 hover:bg-sky-500/25'
+                      : 'bg-zinc-800 text-zinc-300 border-zinc-600 hover:bg-zinc-700'
+                  }">
+                    <i data-lucide="${user.isPublic !== false ? 'globe' : 'lock'}" class="w-3 h-3"></i>
+                    <span>${user.isPublic !== false ? 'Shared with Squad' : 'Private Vault'}</span>
+                  </button>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-black text-white tracking-tight">
+                  ${escapeHtml(user.name)}'s Daily Grind
+                </h1>
+                <p class="text-xs text-zinc-400 mt-1">${user.gymExperience ? `${escapeHtml(user.gymExperience)} • ${escapeHtml(user.trainingSplit || "")} • BMI ${user.bmi || "--"}` : rank.vibe}</p>
+              </div>
+              <button id="checkInBtn" class="px-4 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm transition flex items-center gap-1.5 shrink-0 ${
+                checkedInToday
+                  ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40 cursor-default'
+                  : 'bg-blue-500 hover:bg-blue-400 text-white'
+              }">
+                <i data-lucide="${checkedInToday ? 'check-circle-2' : 'flame'}" class="w-4 h-4"></i>
+                <span>${checkedInToday ? 'Checked In Today' : 'Check In Now (+25)'}</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-3 gap-3 mt-5 pt-4 border-t border-zinc-800/80">
+              <div>
+                <div class="text-[11px] text-zinc-400 font-semibold">Squad Score</div>
+                <div class="text-lg sm:text-xl font-black text-blue-400">${score.toLocaleString()}</div>
+              </div>
+              <div>
+                <div class="text-[11px] text-zinc-400 font-semibold">Gym Streak</div>
+                <div class="text-lg sm:text-xl font-black text-orange-400">${streak} days</div>
+              </div>
+              <div>
+                <div class="text-[11px] text-zinc-400 font-semibold">Today Volume</div>
+                <div class="text-lg sm:text-xl font-black text-cyan-300">${totalVolumeToday.toLocaleString()} kg</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass rounded-2xl p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-zinc-400">Bodyweight</span>
+                <i data-lucide="scale" class="w-4 h-4 text-cyan-400"></i>
+              </div>
+              <div class="text-3xl font-black text-white">${user.bodyweight} <span class="text-sm font-semibold text-zinc-400">kg</span></div>
+            </div>
+            <form id="weightUpdateForm" class="flex gap-2 mt-4">
+              <input id="bwInput" type="number" step="0.1" min="30" max="250" value="${user.bodyweight}" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold focus:outline-none focus:border-blue-500" />
+              <button type="submit" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-blue-400 shrink-0">Update</button>
+            </form>
+          </div>
+
+          <div class="glass rounded-2xl p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-zinc-400">1RM Estimator</span>
+                <i data-lucide="calculator" class="w-4 h-4 text-blue-500"></i>
+              </div>
+              <div class="grid grid-cols-2 gap-2 mt-2">
+                <input id="calcKg" type="number" value="80" min="1" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-xs font-bold" placeholder="kg" />
+                <input id="calcReps" type="number" value="6" min="1" max="30" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-xs font-bold" placeholder="reps" />
+              </div>
+            </div>
+            <div class="mt-3 pt-3 border-t border-zinc-800/80 flex items-baseline justify-between">
+              <span class="text-xs text-zinc-400">Est. Max:</span>
+              <span id="calc1RMResult" class="text-2xl font-black text-blue-400">${calc1RM(80, 6)} kg</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5 glass rounded-2xl p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+                <i data-lucide="plus-circle" class="w-4 h-4 text-blue-500"></i> Log Exercise
+              </h2>
+              <span class="text-[11px] font-semibold text-zinc-400">${EXERCISE_PRESETS.length} exercises</span>
+            </div>
+            <form id="workoutForm" class="space-y-3.5">
+              <div>
+                <div class="flex flex-wrap gap-1.5 mb-2">
+                  ${['All', ...Object.keys(EXERCISE_CATALOG)].map(grp => {
+                    const active = (state.exGroupFilter || 'All') === grp;
+                    return `<button type="button" data-ex-group="${grp}" class="ex-group-btn text-[11px] px-2.5 py-1 rounded-lg font-bold transition ${
+                      active ? 'bg-blue-500 text-white' : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
+                    }">${grp}</button>`;
+                  }).join('')}
+                </div>
+                <label for="exName" class="block text-xs font-semibold text-zinc-400 mb-1">Exercise Name</label>
+                <div class="relative">
+                  <div class="flex gap-1.5">
+                    <input id="exName" type="text" autocomplete="off" required placeholder="Search or type exercise..." class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm focus:outline-none focus:border-blue-500" />
+                    <button type="button" id="toggleExPickerBtn" aria-label="Browse exercises" class="px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 flex items-center justify-center shrink-0">
+                      <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                    </button>
+                  </div>
+                  <div id="exDropdownList" class="hidden absolute left-0 right-0 top-full mt-1.5 z-30 max-h-52 overflow-y-auto rounded-xl bg-zinc-900 border border-zinc-700 p-1.5 space-y-0.5"></div>
+                </div>
+                <div id="lastLiftHint" class="hidden mt-2 p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 items-center justify-between gap-2 text-xs">
+                  <span id="lastLiftText" class="text-zinc-300 font-medium"></span>
+                  <button type="button" id="copyLastLiftBtn" class="px-2.5 py-1 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 font-bold shrink-0">Use Last</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label for="exKg" class="block text-xs font-semibold text-zinc-400 mb-1">Weight (kg)</label>
+                  <input id="exKg" type="number" step="0.5" min="0" max="600" required placeholder="80" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm font-bold tabular-nums focus:outline-none focus:border-blue-500" />
+                </div>
+                <div>
+                  <label for="exReps" class="block text-xs font-semibold text-zinc-400 mb-1">Reps</label>
+                  <input id="exReps" type="number" min="1" max="200" required placeholder="8" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm font-bold tabular-nums focus:outline-none focus:border-blue-500" />
+                </div>
+                <div>
+                  <label for="exSets" class="block text-xs font-semibold text-zinc-400 mb-1">Sets</label>
+                  <input id="exSets" type="number" min="1" max="30" value="3" required class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm font-bold tabular-nums focus:outline-none focus:border-blue-500" />
+                </div>
+              </div>
+              <div id="plateHelperText" class="text-[11px] text-sky-300 font-medium hidden"></div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label for="exDate" class="block text-xs font-semibold text-zinc-400 mb-1">Date</label>
+                  <input id="exDate" type="date" value="${today}" required class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold focus:outline-none focus:border-blue-500" />
+                </div>
+                <div>
+                  <label for="exNotes" class="block text-xs font-semibold text-zinc-400 mb-1">Notes (optional)</label>
+                  <input id="exNotes" type="text" placeholder="Clean form, PR" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs focus:outline-none focus:border-blue-500" />
+                </div>
+              </div>
+              <button type="submit" class="w-full py-3 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-sm transition">
+                Save Lift &amp; Check In
+              </button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-7 space-y-6">
+            <div class="glass rounded-2xl p-5">
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="text-base font-extrabold text-white">Recent Lifts</h2>
+                <span class="text-xs text-zinc-400">${userWorkouts.length} total sets logged</span>
+              </div>
+              ${userWorkouts.length === 0 ? `
+                <div class="text-center py-8 text-zinc-500 text-sm">No lifts logged yet. Time to move some iron!</div>
+              ` : `
+                <div class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                  ${userWorkouts.slice(0, 12).map(w => {
+                    const vol = w.kg * w.reps * w.sets;
+                    const est = calc1RM(w.kg, w.reps);
+                    return `
+                      <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-zinc-900/80 border border-zinc-800/90">
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-2">
+                            <span class="font-bold text-sm text-white truncate">${escapeHtml(w.exercise)}</span>
+                            <span class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400">${w.date}</span>
+                          </div>
+                          <div class="text-xs text-zinc-400 mt-0.5">
+                            <span class="text-blue-400 font-bold">${w.kg} kg</span> × ${w.reps} reps × ${w.sets} sets
+                            <span class="text-zinc-500">• Vol: ${vol.toLocaleString()} kg • Est 1RM: ${est} kg</span>
+                          </div>
+                          ${w.notes ? `<div class="text-[11px] text-zinc-500 italic mt-0.5">"${escapeHtml(w.notes)}"</div>` : ''}
+                        </div>
+                        <button data-del-workout="${w.id}" title="Delete" class="del-workout-btn p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 shrink-0">
+                          <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+
+            <div class="glass rounded-2xl p-5">
+              <h3 class="text-sm font-extrabold text-white mb-3">Volume Trend (Last 7 Days)</h3>
+              <div class="relative h-56">
+                <canvas id="volumeChart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderNutrition() {
+      const user = getActiveUser();
+      const today = getTodayISO();
+      const todayMeals = state.meals.filter(m => m.userId === user.id && m.date === today);
+      const totals = todayMeals.reduce((acc, m) => ({
+        calories: acc.calories + Number(m.calories || 0),
+        protein: acc.protein + Number(m.protein || 0),
+        carbs: acc.carbs + Number(m.carbs || 0),
+        fats: acc.fats + Number(m.fats || 0),
+      }), { calories: 0, protein: 0, carbs: 0, fats: 0 });
+
+      const calPct = Math.min(100, Math.round((totals.calories / (user.calorieGoal || 2500)) * 100));
+      const proPct = Math.min(100, Math.round((totals.protein / (user.proteinGoal || 150)) * 100));
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5 space-y-5">
+            <div class="glass rounded-2xl p-5">
+              <h2 class="text-base font-extrabold text-white mb-4 flex items-center gap-2">
+                <i data-lucide="flame" class="w-4 h-4 text-amber-400"></i> Today's Fuel (${escapeHtml(user.name)})
+              </h2>
+              <div class="space-y-4">
+                <div>
+                  <div class="flex justify-between text-xs font-bold mb-1">
+                    <span class="text-zinc-300">Calories</span>
+                    <span class="text-amber-300">${totals.calories} / ${user.calorieGoal} kcal (${calPct}%)</span>
+                  </div>
+                  <div class="h-2.5 rounded-full bg-zinc-800 overflow-hidden">
+                    <div class="h-full bg-gradient-to-r from-amber-400 to-orange-500 rounded-full transition-all" style="width:${calPct}%"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs font-bold mb-1">
+                    <span class="text-zinc-300">Protein (Gains Fuel)</span>
+                    <span class="text-blue-400">${totals.protein} / ${user.proteinGoal} g (${proPct}%)</span>
+                  </div>
+                  <div class="h-2.5 rounded-full bg-zinc-800 overflow-hidden">
+                    <div class="h-full bg-gradient-to-r from-blue-500 to-sky-400 rounded-full transition-all" style="width:${proPct}%"></div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3 pt-2">
+                  <div class="p-3 rounded-xl bg-zinc-900/90 border border-zinc-800">
+                    <div class="text-[11px] text-zinc-400">Carbs</div>
+                    <div class="text-lg font-black text-cyan-300">${totals.carbs} g</div>
+                  </div>
+                  <div class="p-3 rounded-xl bg-zinc-900/90 border border-zinc-800">
+                    <div class="text-[11px] text-zinc-400">Fats</div>
+                    <div class="text-lg font-black text-violet-300">${totals.fats} g</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="glass rounded-2xl p-5">
+              <div class="flex items-center justify-between mb-2">
+                <h3 class="text-sm font-extrabold text-white">Log Meal / Shake</h3>
+              </div>
+              <div class="flex flex-wrap gap-1.5 mb-3">
+                ${[
+                  { name: 'Whey Protein Shake', type: 'Post-Workout', cal: 130, pro: 25, carb: 3, fat: 2 },
+                  { name: '4 Eggs + Toast', type: 'Breakfast', cal: 380, pro: 26, carb: 28, fat: 18 },
+                  { name: 'Chicken & Rice', type: 'Lunch', cal: 620, pro: 50, carb: 68, fat: 12 },
+                  { name: 'Greek Yogurt Bowl', type: 'Snack', cal: 280, pro: 22, carb: 26, fat: 8 }
+                ].map((q, i) => `<button type="button" data-quick-meal="${i}" class="quick-meal-btn text-[11px] px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 font-semibold">+ ${q.name}</button>`).join('')}
+              </div>
+              <form id="mealForm" class="space-y-3">
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div class="col-span-2 sm:col-span-1">
+                    <label class="block text-xs font-semibold text-zinc-400 mb-1">Food / Meal</label>
+                    <input id="mealName" type="text" required placeholder="Chicken & Rice" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs focus:outline-none focus:border-blue-500" />
+                  </div>
+                  <div class="col-span-2 sm:col-span-1">
+                    <label class="block text-xs font-semibold text-zinc-400 mb-1">Meal Type</label>
+                    <select id="mealType" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold">
+                      <option>Breakfast</option>
+                      <option>Lunch</option>
+                      <option>Dinner</option>
+                      <option>Pre-Workout</option>
+                      <option>Post-Workout</option>
+                      <option>Snack</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid grid-cols-4 gap-2">
+                  <div>
+                    <label class="block text-[11px] text-zinc-400 mb-1">Kcal</label>
+                    <input id="mealCal" type="number" min="0" required placeholder="600" class="w-full px-2.5 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] text-zinc-400 mb-1">Prot (g)</label>
+                    <input id="mealPro" type="number" min="0" required placeholder="45" class="w-full px-2.5 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] text-zinc-400 mb-1">Carbs (g)</label>
+                    <input id="mealCarb" type="number" min="0" value="50" class="w-full px-2.5 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] text-zinc-400 mb-1">Fats (g)</label>
+                    <input id="mealFat" type="number" min="0" value="15" class="w-full px-2.5 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold" />
+                  </div>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-xs sm:text-sm transition">
+                  Add Meal (+3 pts)
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 space-y-5">
+            <div class="glass rounded-2xl p-5">
+              <h3 class="text-base font-extrabold text-white mb-3">What ${escapeHtml(user.name)} Ate Today</h3>
+              ${todayMeals.length === 0 ? `
+                <div class="text-center py-8 text-zinc-500 text-sm">Nothing logged today yet. Don't skip your protein!</div>
+              ` : `
+                <div class="space-y-2.5">
+                  ${todayMeals.map(m => `
+                    <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-zinc-900/80 border border-zinc-800">
+                      <div>
+                        <div class="flex items-center gap-2">
+                          <span class="font-bold text-sm text-white">${escapeHtml(m.name)}</span>
+                          <span class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400">${m.type}</span>
+                        </div>
+                        <div class="text-xs text-zinc-400 mt-0.5">
+                          <span class="text-amber-300 font-bold">${m.calories} kcal</span> •
+                          <span class="text-blue-400 font-bold">${m.protein}g P</span> •
+                          ${m.carbs}g C • ${m.fats}g F
+                        </div>
+                      </div>
+                      <button data-del-meal="${m.id}" class="del-meal-btn p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-zinc-800">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+            <div class="glass rounded-2xl p-5">
+              <h3 class="text-sm font-extrabold text-white mb-3">Macro Split (Grams)</h3>
+              <div class="relative h-56">
+                <canvas id="macroChart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+
+    function getMonthLabel(ym) {
+      const [y, m] = ym.split('-');
+      const d = new Date(Number(y), Number(m) - 1, 1);
+      return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    }
+
+    function renderHistory() {
+      const user = getActiveUser();
+      const isPublic = user.isPublic !== false;
+      const userWorkouts = state.workouts.filter(w => w.userId === user.id);
+      const userMeals = state.meals.filter(m => m.userId === user.id);
+
+      const dateSet = new Set();
+      userWorkouts.forEach(w => dateSet.add(w.date));
+      userMeals.forEach(m => dateSet.add(m.date));
+      (user.attendanceDays || []).forEach(d => dateSet.add(d));
+      Object.keys(state.waterLogs || {}).forEach(k => {
+        if (k.startsWith(user.id + '_')) dateSet.add(k.slice(user.id.length + 1));
+      });
+      Object.keys(state.weightLogs || {}).forEach(k => {
+        if (k.startsWith(user.id + '_')) dateSet.add(k.slice(user.id.length + 1));
+      });
+
+      const cutoff30 = getPastISO(30);
+      const cutoff365 = getPastISO(365);
+      const q = (state.historySearch || '').trim().toLowerCase();
+
+      const dates = [...dateSet]
+        .filter(d => {
+          if (state.historyRange === '30d') return d >= cutoff30;
+          if (state.historyRange === '365d') return d >= cutoff365;
+          return true;
+        })
+        .sort((a, b) => b.localeCompare(a))
+        .filter(d => {
+          if (!q) return true;
+          const dayW = userWorkouts.filter(w => w.date === d);
+          const dayM = userMeals.filter(m => m.date === d);
+          const weekday = getWeekdayName(d).toLowerCase();
+          return d.includes(q) || weekday.includes(q)
+            || dayW.some(w => w.exercise.toLowerCase().includes(q))
+            || dayM.some(m => m.name.toLowerCase().includes(q));
+        });
+
+      // group dates by YYYY-MM
+      const monthsMap = {};
+      dates.forEach(d => {
+        const ym = d.slice(0, 7);
+        if (!monthsMap[ym]) monthsMap[ym] = [];
+        monthsMap[ym].push(d);
+      });
+      const monthKeys = Object.keys(monthsMap).sort((a, b) => b.localeCompare(a));
+      if (!state.openMonths) state.openMonths = monthKeys.length ? [monthKeys[0]] : [];
+      if (!state.openDays) state.openDays = [];
+
+      const lifetimeVol = userWorkouts.reduce((s, w) => s + w.kg * w.reps * w.sets, 0);
+
+      return `
+        <div class="space-y-5">
+          <div class="glass rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2 mb-1">
+                <h2 class="text-lg font-black text-white">${escapeHtml(user.name)}'s Personal History</h2>
+                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                  isPublic ? 'bg-sky-500/15 text-sky-300 border-sky-400/30' : 'bg-zinc-800 text-zinc-300 border-zinc-600'
+                }">
+                  ${isPublic ? 'Shared with Squad' : 'Private Only'}
+                </span>
+              </div>
+              <p class="text-xs text-zinc-400">
+                Click any month to view its days, and click any day box to expand lifts, bodyweight, and eating habits.
+              </p>
+            </div>
+            <button type="button" class="toggle-privacy-btn px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 border transition ${
+              isPublic
+                ? 'bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border-zinc-700'
+                : 'bg-blue-500 hover:bg-blue-400 text-white border-blue-400'
+            }">
+              <i data-lucide="${isPublic ? 'lock' : 'unlock'}" class="w-3.5 h-3.5"></i>
+              <span>${isPublic ? 'Make Profile Private' : 'Share Progress'}</span>
+            </button>
+          </div>
+
+          <div class="glass rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-5 text-xs">
+              <div><span class="text-zinc-400">Days:</span> <span class="font-black text-white">${dateSet.size}</span></div>
+              <div><span class="text-zinc-400">Lifts:</span> <span class="font-black text-blue-400">${userWorkouts.length}</span></div>
+              <div><span class="text-zinc-400">Lifetime Vol:</span> <span class="font-black text-orange-400">${lifetimeVol.toLocaleString()} kg</span></div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex bg-zinc-900 rounded-xl p-1 border border-zinc-800">
+                ${[
+                  { id: '30d', label: '30 Days' },
+                  { id: '365d', label: '1 Year' },
+                  { id: 'all', label: 'All Time' },
+                ].map(r => `
+                  <button type="button" data-hist-range="${r.id}" class="hist-range-btn px-3 py-1 rounded-lg text-xs font-bold transition ${
+                    state.historyRange === r.id ? 'bg-blue-500 text-white' : 'text-zinc-400 hover:text-white'
+                  }">${r.label}</button>
+                `).join('')}
+              </div>
+              <input id="historySearchInput" type="text" value="${escapeHtml(state.historySearch || '')}" placeholder="Filter exercise, meal..." class="px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 text-xs focus:outline-none focus:border-blue-500 w-44" />
+            </div>
+          </div>
+
+          ${monthKeys.length === 0 ? `
+            <div class="glass rounded-2xl p-10 text-center text-zinc-500 text-sm">
+              No history records match this filter yet.
+            </div>
+          ` : `
+            <div class="space-y-3">
+              ${monthKeys.map(ym => {
+                const mDates = monthsMap[ym];
+                const isMonthOpen = state.openMonths.includes(ym);
+                return `
+                  <div class="glass rounded-2xl border border-zinc-800 overflow-hidden">
+                    <button type="button" data-toggle-month="${ym}" class="toggle-month-btn w-full px-4 py-3 flex items-center justify-between text-left hover:bg-zinc-800/40 transition">
+                      <div class="flex items-center gap-3">
+                        <span class="px-2.5 py-1 rounded-lg bg-blue-500/15 text-blue-400 text-xs font-black border border-blue-500/30">${ym}</span>
+                        <span class="font-extrabold text-sm text-white">${getMonthLabel(ym)}</span>
+                      </div>
+                      <div class="flex items-center gap-3">
+                        <span class="text-xs text-zinc-400 font-semibold">${mDates.length} day${mDates.length === 1 ? '' : 's'}</span>
+                        <i data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 transition-transform duration-200 ${isMonthOpen ? 'rotate-180' : ''}"></i>
+                      </div>
+                    </button>
+
+                    <div class="smooth-collapse ${isMonthOpen ? 'open' : ''}">
+                      <div>
+                        <div class="p-3 pt-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 border-t border-zinc-800/70">
+                          ${mDates.map(d => {
+                            const weekday = getWeekdayName(d);
+                            const dayW = userWorkouts.filter(w => w.date === d);
+                            const dayM = userMeals.filter(m => m.date === d);
+                            const checkedIn = (user.attendanceDays || []).includes(d);
+                            const dayWeight = (state.weightLogs && state.weightLogs[`${user.id}_${d}`]) || user.bodyweight;
+                            const dayWater = (state.waterLogs && state.waterLogs[`${user.id}_${d}`]) || 0;
+                            const dayCal = dayM.reduce((s, m) => s + Number(m.calories || 0), 0);
+                            const dayPro = dayM.reduce((s, m) => s + Number(m.protein || 0), 0);
+                            const dayVol = dayW.reduce((s, w) => s + (w.kg * w.reps * w.sets), 0);
+                            const isDayOpen = state.openDays.includes(d);
+
+                            return `
+                              <div class="rounded-xl bg-zinc-900/80 border border-zinc-800 overflow-hidden">
+                                <button type="button" data-toggle-day="${d}" class="toggle-day-btn w-full px-3 py-2.5 flex items-center justify-between text-left hover:bg-zinc-800/60 transition">
+                                  <div>
+                                    <div class="text-xs font-black text-white flex items-center gap-1.5">
+                                      <span>${weekday}</span>
+                                      ${checkedIn ? '<span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>' : ''}
+                                    </div>
+                                    <div class="text-[11px] text-zinc-400">${d}</div>
+                                  </div>
+                                  <div class="text-right">
+                                    <div class="text-[11px] font-bold text-blue-400">${dayW.length} lift${dayW.length === 1 ? '' : 's'}</div>
+                                    <div class="text-[10px] text-zinc-500">${dayCal} kcal</div>
+                                  </div>
+                                </button>
+
+                                <div class="smooth-collapse ${isDayOpen ? 'open' : ''}">
+                                  <div>
+                                    <div class="px-3 pb-3 pt-2 border-t border-zinc-800/80 space-y-2.5">
+                                      <div class="grid grid-cols-3 gap-1.5 text-center">
+                                        <div class="p-1.5 rounded-lg bg-zinc-950/70">
+                                          <div class="text-[9px] text-zinc-500">Weight</div>
+                                          <div class="text-[11px] font-bold text-white">${dayWeight} kg</div>
+                                        </div>
+                                        <div class="p-1.5 rounded-lg bg-zinc-950/70">
+                                          <div class="text-[9px] text-zinc-500">Volume</div>
+                                          <div class="text-[11px] font-bold text-blue-400">${dayVol.toLocaleString()} kg</div>
+                                        </div>
+                                        <div class="p-1.5 rounded-lg bg-zinc-950/70">
+                                          <div class="text-[9px] text-zinc-500">Water</div>
+                                          <div class="text-[11px] font-bold text-sky-300">${dayWater} ml</div>
+                                        </div>
+                                      </div>
+
+                                      <div>
+                                        <div class="text-[10px] font-bold uppercase text-zinc-400 mb-1">Lifts</div>
+                                        ${dayW.length === 0 ? '<p class="text-[11px] text-zinc-500">No lifts.</p>' : `
+                                          <div class="space-y-1">
+                                            ${dayW.map(w => `
+                                              <div class="flex justify-between text-[11px] bg-zinc-950/60 px-2 py-1 rounded">
+                                                <span class="text-zinc-200 truncate pr-2">${escapeHtml(w.exercise)}</span>
+                                                <span class="text-blue-400 font-bold shrink-0">${w.kg}kg x ${w.reps}x${w.sets}</span>
+                                              </div>
+                                            `).join('')}
+                                          </div>
+                                        `}
+                                      </div>
+
+                                      <div>
+                                        <div class="flex justify-between text-[10px] font-bold uppercase text-zinc-400 mb-1">
+                                          <span>Eating Habits</span>
+                                          <span class="text-orange-400 normal-case">${dayPro}g P</span>
+                                        </div>
+                                        ${dayM.length === 0 ? '<p class="text-[11px] text-zinc-500">No meals.</p>' : `
+                                          <div class="space-y-1">
+                                            ${dayM.map(m => `
+                                              <div class="flex justify-between text-[11px] bg-zinc-950/60 px-2 py-1 rounded">
+                                                <span class="text-zinc-200 truncate pr-2">${escapeHtml(m.name)}</span>
+                                                <span class="text-zinc-400 shrink-0">${m.calories} kcal</span>
+                                              </div>
+                                            `).join('')}
+                                          </div>
+                                        `}
+                                      </div>
+
+                                      <button type="button" data-share-day="${d}" class="share-day-chat-btn w-full py-1.5 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 text-[11px] font-bold flex items-center justify-center gap-1 transition">
+                                        <i data-lucide="send" class="w-3 h-3"></i> Share Day to Chat
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderScoreboard() {
+      const board = getLeaderboard();
+      const top3 = board.slice(0, 3);
+
+      return `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            ${top3.map((u, idx) => {
+              const rank = getRankForUser(u.id);
+              const posLabel = `#${idx + 1} LEADER`;
+              return `
+                <div class="glass rounded-2xl p-5 relative overflow-hidden ${idx === 0 ? 'border-amber-400/50' : ''}">
+                  <div class="flex items-center justify-between mb-3">
+                    <span class="text-[11px] font-black tracking-wider px-2.5 py-1 rounded-full bg-gradient-to-r ${rank.color} text-white">${posLabel}</span>
+                    ${renderAvatar(u, "w-8 h-8 rounded-lg text-sm")}
+                  </div>
+                  <h3 class="text-lg font-black text-white">${escapeHtml(u.name)}</h3>
+                  <div class="flex items-center gap-2 mt-1">
+                    <span class="text-xs font-bold ${rank.text}">${rank.badge} ${rank.name}</span>
+                  </div>
+                  <div class="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-zinc-800/80 text-center">
+                    <div>
+                      <div class="text-[10px] text-zinc-400">Score</div>
+                      <div class="text-sm font-black text-blue-400">${u.score}</div>
+                    </div>
+                    <div>
+                      <div class="text-[10px] text-zinc-400">Streak</div>
+                      <div class="text-sm font-black text-orange-400">${u.streak}d</div>
+                    </div>
+                    <div>
+                      <div class="text-[10px] text-zinc-400">Gym Days</div>
+                      <div class="text-sm font-black text-cyan-300">${u.daysCount}</div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-7 glass rounded-2xl p-5">
+              <h2 class="text-base font-extrabold text-white mb-4 flex items-center gap-2">
+                <i data-lucide="trophy" class="w-4 h-4 text-amber-400"></i> Full Squad Leaderboard
+              </h2>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs sm:text-sm">
+                  <thead>
+                    <tr class="border-b border-zinc-800 text-zinc-400 text-[11px] uppercase">
+                      <th class="py-2 pr-2">#</th>
+                      <th class="py-2 pr-2">Lifter</th>
+                      <th class="py-2 pr-2">Gen Z Title</th>
+                      <th class="py-2 pr-2">Streak</th>
+                      <th class="py-2 pr-2">Volume</th>
+                      <th class="py-2 text-right">Score</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-zinc-800/70">
+                    ${board.map((u, i) => {
+                      const r = getRankForUser(u.id);
+                      return `
+                        <tr class="${u.id === state.activeUserId ? 'bg-blue-500/5' : ''}">
+                          <td class="py-3 pr-2 font-black text-zinc-400">#${i + 1}</td>
+                          <td class="py-3 pr-2 font-bold text-white whitespace-nowrap"><span class="inline-flex items-center gap-2">${renderAvatar(u, "w-6 h-6 rounded-md text-[11px]")}${escapeHtml(u.name)}</span></td>
+                          <td class="py-3 pr-2">
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${r.bg} ${r.text} whitespace-nowrap">
+                              ${r.badge} ${r.name}
+                            </span>
+                          </td>
+                          <td class="py-3 pr-2 font-bold text-orange-400">${u.streak}d</td>
+                          <td class="py-3 pr-2 text-zinc-300">${u.volume.toLocaleString()} kg</td>
+                          <td class="py-3 text-right font-black text-blue-400">${u.score.toLocaleString()}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+              <p class="text-[11px] text-zinc-500 mt-4">Scoring: +25 pts per gym check-in • +10 pts per active streak day • +5 pts per logged exercise • +3 pts per logged meal.</p>
+            </div>
+
+            <div class="lg:col-span-5 glass rounded-2xl p-5">
+              <h2 class="text-base font-extrabold text-white mb-4 flex items-center gap-2">
+                <i data-lucide="award" class="w-4 h-4 text-blue-500"></i> Gen Z Rank Criteria
+              </h2>
+              <div class="space-y-2.5">
+                ${RANK_TIERS.map((t, idx) => `
+                  <div class="p-3 rounded-xl border ${t.bg} flex items-center justify-between gap-3">
+                    <div>
+                      <div class="font-extrabold text-sm ${t.text}">${t.badge} ${t.name}</div>
+                      <div class="text-[11px] text-zinc-400">${t.vibe}</div>
+                    </div>
+                    <div class="text-xs font-black text-zinc-200 shrink-0">
+                      ${t.minScore}+ pts
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPics() {
+      const user = getActiveUser();
+      let usedKB = 0;
+      try {
+        usedKB = Math.round((localStorage.getItem(STORAGE_KEY) || '').length / 1024);
+      } catch (e) {}
+
+      return `
+        <div class="space-y-6">
+          <div class="glass rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+                <i data-lucide="camera" class="w-4 h-4 text-blue-500"></i> Squad Physique &amp; Pump Gallery
+              </h2>
+              <p class="text-xs text-zinc-400 mt-0.5">Photos are auto-compressed so they save effortlessly in your browser (${usedKB} KB used).</p>
+            </div>
+          </div>
+
+          <div class="glass rounded-2xl p-5">
+            <form id="picUploadForm" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div class="sm:col-span-4">
+                <label class="block text-xs font-semibold text-zinc-400 mb-1">Choose Photo (${escapeHtml(user.name)})</label>
+                <input id="picFileInput" type="file" accept="image/*" required class="w-full text-xs text-zinc-300 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-zinc-800 file:text-blue-400 hover:file:bg-zinc-700" />
+              </div>
+              <div class="sm:col-span-4">
+                <label class="block text-xs font-semibold text-zinc-400 mb-1">Caption</label>
+                <input id="picCaption" type="text" placeholder="Post-push day lighting hits different" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs focus:outline-none focus:border-blue-500" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-zinc-400 mb-1">Tag</label>
+                <select id="picTag" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold">
+                  <option>Pump Check</option>
+                  <option>PR Day</option>
+                  <option>Physique Update</option>
+                  <option>Squad Selfie</option>
+                </select>
+              </div>
+              <div class="sm:col-span-2">
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-xs transition">
+                  Upload Pic
+                </button>
+              </div>
+            </form>
+          </div>
+
+          ${state.pics.length === 0 ? `
+            <div class="glass rounded-2xl p-10 text-center text-zinc-500 text-sm">
+              No progress pics uploaded yet. Upload your first progress photo above.
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${state.pics.map(p => {
+                const author = state.users.find(u => u.id === p.userId) || { name: 'Unknown', emoji: '⚡' };
+                return `
+                  <div class="glass rounded-2xl overflow-hidden flex flex-col">
+                    <div class="relative aspect-[4/3] bg-zinc-900 cursor-pointer overflow-hidden group" data-open-pic="${p.id}">
+                      <img src="${p.dataUrl}" alt="${escapeHtml(p.caption)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+                      <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-black/70 text-blue-400 border border-blue-500/30">${escapeHtml(p.tag)}</span>
+                    </div>
+                    <div class="p-3.5 flex-1 flex flex-col justify-between gap-2">
+                      <div>
+                        <div class="flex items-center justify-between text-xs font-bold text-white">
+                          <span>${escapeHtml(author.name)}</span>
+                          <span class="text-zinc-500 font-normal">${p.date}</span>
+                        </div>
+                        <p class="text-xs text-zinc-300 mt-1">${escapeHtml(p.caption || 'No caption')}</p>
+                      </div>
+                      <div class="flex items-center justify-between pt-2 border-t border-zinc-800/80">
+                        <button data-like-pic="${p.id}" class="like-pic-btn text-xs font-bold px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-amber-300">
+                          Likes: ${p.likes || 0}
+                        </button>
+                        <button data-del-pic="${p.id}" class="del-pic-btn text-xs text-zinc-500 hover:text-rose-400 p-1">
+                          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderChat() {
+      const user = getActiveUser();
+      return `
+        <div class="max-w-3xl mx-auto glass rounded-2xl overflow-hidden flex flex-col h-[calc(100dvh-11rem)] md:h-[72vh]">
+          <div class="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+                <i data-lucide="message-square" class="w-4 h-4 text-blue-500"></i> Squad Locker Room Chat
+              </h2>
+              <p class="text-[11px] text-zinc-400">Talk lifts, share PRs, and hype the boys up.</p>
+            </div>
+            <button id="shareLatestLiftBtn" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-blue-400 flex items-center gap-1.5">
+              <i data-lucide="zap" class="w-3.5 h-3.5"></i> Flex Latest Lift
+            </button>
+          </div>
+
+          <div id="chatMessagesList" class="flex-1 overflow-y-auto p-4 space-y-3">
+            ${state.chat.map(m => {
+              const author = state.users.find(u => u.id === m.userId) || { name: 'Bro', emoji: '⚡' };
+              const isMe = m.userId === user.id;
+              return `
+                <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'}">
+                  <div class="text-[11px] text-zinc-400 mb-1 px-1">${escapeHtml(author.name)} • ${m.time}</div>
+                  <div class="max-w-[85%] px-4 py-2.5 rounded-2xl text-sm ${
+                    isMe ? 'bg-blue-500 text-white font-semibold rounded-br-sm' : 'bg-zinc-800/90 text-zinc-100 rounded-bl-sm'
+                  }">
+                    ${escapeHtml(m.text)}
+                  </div>
+                  <div class="flex items-center gap-1 mt-1">
+                    ${['🔥', '💪', '🗿'].map(emoji => {
+                      const count = (m.reactions && m.reactions[emoji]) || 0;
+                      return `<button data-react-msg="${m.id}" data-react-emoji="${emoji}" class="react-msg-btn text-[11px] px-1.5 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 hover:border-zinc-600 text-zinc-300">${emoji} ${count || ''}</button>`;
+                    }).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <form id="chatForm" class="p-3 border-t border-zinc-800 flex gap-2 bg-zinc-900/60">
+            <input id="chatInput" type="text" required placeholder="Message as ${escapeHtml(user.name)}..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm focus:outline-none focus:border-blue-500" />
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-sm transition">Send</button>
+          </form>
+        </div>
+      `;
+    }
+
+    function renderReminders() {
+      const user = getActiveUser();
+      const today = getTodayISO();
+      const waterKey = `${user.id}_${today}`;
+      const waterMl = state.waterLogs[waterKey] || 0;
+      const waterGoal = user.waterGoalMl || 3000;
+      const waterPct = Math.min(100, Math.round((waterMl / waterGoal) * 100));
+      const userReminders = state.reminders.filter(r => r.userId === user.id);
+
+      const catIcon = { water: 'droplets', food: 'utensils', gym: 'dumbbell', custom: 'clock' };
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5 space-y-5">
+            <div class="glass rounded-2xl p-5">
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+                  <i data-lucide="droplets" class="w-4 h-4 text-cyan-400"></i> Daily Hydration (${escapeHtml(user.name)})
+                </h2>
+                <span class="text-xs font-black text-cyan-300">${waterMl} / ${waterGoal} ml</span>
+              </div>
+              <div class="h-3 rounded-full bg-zinc-800 overflow-hidden mb-4">
+                <div class="h-full bg-gradient-to-r from-cyan-400 to-blue-500 rounded-full transition-all" style="width:${waterPct}%"></div>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <button data-add-water="250" class="add-water-btn py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 font-bold text-xs">+250 ml</button>
+                <button data-add-water="500" class="add-water-btn py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 font-bold text-xs">+500 ml</button>
+                <button id="resetWaterBtn" class="py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-400 font-bold text-xs">Reset</button>
+              </div>
+            </div>
+
+            <div class="glass rounded-2xl p-5">
+              <h3 class="text-sm font-extrabold text-white mb-3">Set Personal Reminder</h3>
+              <form id="reminderForm" class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-zinc-400 mb-1">Category</label>
+                  <select id="remCat" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold">
+                    <option value="water">Drink Water</option>
+                    <option value="food">Eat / Protein</option>
+                    <option value="gym">Go to Gym</option>
+                    <option value="custom">Custom</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-zinc-400 mb-1">Reminder Message</label>
+                  <input id="remTitle" type="text" required placeholder="e.g. Drink 500ml water now!" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs focus:outline-none focus:border-blue-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-zinc-400 mb-1">Time</label>
+                  <input id="remTime" type="time" value="18:00" required class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold" />
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black text-xs transition">
+                  Save Reminder
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 glass rounded-2xl p-5">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h2 class="text-base font-extrabold text-white">${escapeHtml(user.name)}'s Reminders</h2>
+                <p class="text-xs text-zinc-400">Each squad member manages their own schedule.</p>
+              </div>
+              <button id="testReminderBtn" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-amber-300">
+                Test Alert
+              </button>
+            </div>
+            ${userReminders.length === 0 ? `
+              <div class="text-center py-10 text-zinc-500 text-sm">No reminders set for ${escapeHtml(user.name)}. Add one on the left!</div>
+            ` : `
+              <div class="space-y-2.5">
+                ${userReminders.map(r => `
+                  <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
+                    <div class="flex items-center gap-3">
+                      <span class="w-9 h-9 rounded-xl bg-zinc-800 flex items-center justify-center text-blue-400"><i data-lucide="${catIcon[r.category] || 'clock'}" class="w-4 h-4"></i></span>
+                      <div>
+                        <div class="font-bold text-sm text-white">${escapeHtml(r.title)}</div>
+                        <div class="text-xs text-zinc-400">Daily at <span class="text-blue-400 font-bold">${r.time}</span></div>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <button data-toggle-rem="${r.id}" class="toggle-rem-btn px-3 py-1 rounded-full text-[11px] font-bold transition ${
+                        r.enabled ? 'bg-blue-500/20 text-blue-400 border border-blue-500/40' : 'bg-zinc-800 text-zinc-500'
+                      }">
+                        ${r.enabled ? 'Active' : 'Paused'}
+                      </button>
+                      <button data-del-rem="${r.id}" class="del-rem-btn p-1.5 rounded-lg text-zinc-500 hover:text-rose-400">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+    function initTabCharts() {
+      destroyCharts();
+      if (state.activeTab === 'log') {
+        const ctx = document.getElementById('volumeChart');
+        if (!ctx) return;
+        const user = getActiveUser();
+        const labels = [];
+        const data = [];
+        for (let i = 6; i >= 0; i--) {
+          const d = getPastISO(i);
+          labels.push(d.slice(5));
+          const vol = state.workouts
+            .filter(w => w.userId === user.id && w.date === d)
+            .reduce((s, w) => s + w.kg * w.reps * w.sets, 0);
+          data.push(vol);
+        }
+        activeCharts.push(new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [{
+              label: 'Volume (kg)',
+              data,
+              backgroundColor: 'rgba(59, 130, 246, 0.82)',
+              borderRadius: 8,
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { grid: { display: false }, ticks: { color: '#a1a1aa', font: { size: 11 } } },
+              y: { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#a1a1aa', font: { size: 11 } } }
+            }
+          }
+        }));
+      }
+
+      if (state.activeTab === 'nutrition') {
+        const ctx = document.getElementById('macroChart');
+        if (!ctx) return;
+        const user = getActiveUser();
+        const todayMeals = state.meals.filter(m => m.userId === user.id && m.date === getTodayISO());
+        const p = todayMeals.reduce((s, m) => s + Number(m.protein || 0), 0);
+        const c = todayMeals.reduce((s, m) => s + Number(m.carbs || 0), 0);
+        const f = todayMeals.reduce((s, m) => s + Number(m.fats || 0), 0);
+        activeCharts.push(new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels: ['Protein (g)', 'Carbs (g)', 'Fats (g)'],
+            datasets: [{
+              data: (p + c + f) > 0 ? [p, c, f] : [1, 1, 1],
+              backgroundColor: ['#3b82f6', '#f97316', '#38bdf8'],
+              borderWidth: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { color: '#d4d4d8', font: { size: 12 } } }
+            }
+          }
+        }));
+      }
+
+    }
+
+    function render() {
+      renderHeader();
+      const container = document.getElementById('appContent');
+      switch (state.activeTab) {
+        case 'log': container.innerHTML = renderDailyGrind(); break;
+        case 'nutrition': container.innerHTML = renderNutrition(); break;
+        case 'history': container.innerHTML = renderHistory(); break;
+        case 'scoreboard': container.innerHTML = renderScoreboard(); break;
+        case 'pics': container.innerHTML = renderPics(); break;
+        case 'chat': container.innerHTML = renderChat(); break;
+        case 'reminders': container.innerHTML = renderReminders(); break;
+        default: container.innerHTML = renderDailyGrind();
+      }
+      if (window.lucide) lucide.createIcons();
+      attachViewListeners();
+      initTabCharts();
+    }
+
+    function attachViewListeners() {
+
+      document.querySelectorAll('.toggle-privacy-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const u = getActiveUser();
+          u.isPublic = (u.isPublic === false);
+          saveState();
+          showToast(u.isPublic ? 'Profile is now shared with the squad.' : 'Profile is now Private.');
+          render();
+        });
+      });
+
+      document.querySelectorAll('.toggle-month-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const ym = btn.dataset.toggleMonth;
+          if (!state.openMonths) state.openMonths = [];
+          if (state.openMonths.includes(ym)) state.openMonths = state.openMonths.filter(x => x !== ym);
+          else state.openMonths.push(ym);
+          render();
+        });
+      });
+
+      document.querySelectorAll('.toggle-day-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const d = btn.dataset.toggleDay;
+          if (!state.openDays) state.openDays = [];
+          if (state.openDays.includes(d)) state.openDays = state.openDays.filter(x => x !== d);
+          else state.openDays.push(d);
+          render();
+        });
+      });
+
+      document.querySelectorAll('.hist-range-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.historyRange = btn.dataset.histRange;
+          saveState();
+          render();
+        });
+      });
+
+      const histSearch = document.getElementById('historySearchInput');
+      if (histSearch) {
+        histSearch.addEventListener('input', e => {
+          state.historySearch = e.target.value;
+          saveState();
+          render();
+          const el = document.getElementById('historySearchInput');
+          if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+        });
+      }
+
+      document.querySelectorAll('.share-day-chat-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const d = btn.dataset.shareDay;
+          const user = getActiveUser();
+          const weekday = getWeekdayName(d);
+          const dayW = state.workouts.filter(w => w.userId === user.id && w.date === d);
+          const dayM = state.meals.filter(m => m.userId === user.id && m.date === d);
+          const bw = (state.weightLogs && state.weightLogs[`${user.id}_${d}`]) || user.bodyweight;
+          const liftsTxt = dayW.length
+            ? dayW.map(w => `${w.exercise} ${w.kg}kg x ${w.reps}x${w.sets}`).join(', ')
+            : 'Rest day';
+          const cal = dayM.reduce((s, m) => s + Number(m.calories || 0), 0);
+          const pro = dayM.reduce((s, m) => s + Number(m.protein || 0), 0);
+          const msg = `${weekday} (${d}) Log — BW: ${bw}kg | Lifts: ${liftsTxt} | Nutrition: ${cal} kcal, ${pro}g protein.`;
+          const time = new Date().toTimeString().slice(0, 5);
+          state.chat.push({ id: 'c_' + Date.now(), userId: user.id, text: msg, time, reactions: {} });
+          saveState();
+          showToast(`Shared ${weekday}'s log to Squad Chat!`);
+        });
+      });
+
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          saveState();
+          render();
+        });
+      });
+
+      const checkInBtn = document.getElementById('checkInBtn');
+      if (checkInBtn) {
+        checkInBtn.addEventListener('click', () => {
+          const user = getActiveUser();
+          const today = getTodayISO();
+          if (!user.attendanceDays) user.attendanceDays = [];
+          if (!user.attendanceDays.includes(today)) {
+            user.attendanceDays.push(today);
+            saveState();
+            if (window.confetti) confetti({ particleCount: 55, spread: 60, origin: { y: 0.7 } });
+            showToast(`Checked in! +25 pts & streak extended.`);
+            render();
+          }
+        });
+      }
+
+      const bwForm = document.getElementById('weightUpdateForm');
+      if (bwForm) {
+        bwForm.addEventListener('submit', e => {
+          e.preventDefault();
+          const val = parseFloat(document.getElementById('bwInput').value);
+          if (val > 0) {
+            const u = getActiveUser();
+            u.bodyweight = val;
+            if (!state.weightLogs) state.weightLogs = {};
+            state.weightLogs[`${u.id}_${getTodayISO()}`] = val;
+            saveState();
+            showToast(`Bodyweight updated to ${val} kg`);
+            render();
+          }
+        });
+      }
+
+      const calcKg = document.getElementById('calcKg');
+      const calcReps = document.getElementById('calcReps');
+      if (calcKg && calcReps) {
+        const update1RM = () => {
+          const k = parseFloat(calcKg.value) || 0;
+          const r = parseInt(calcReps.value, 10) || 0;
+          document.getElementById('calc1RMResult').textContent = `${calc1RM(k, r)} kg`;
+        };
+        calcKg.addEventListener('input', update1RM);
+        calcReps.addEventListener('input', update1RM);
+      }
+
+
+      document.querySelectorAll('.ex-group-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.exGroupFilter = btn.dataset.exGroup;
+          render();
+        });
+      });
+
+      const exNameInput = document.getElementById('exName');
+      const exKgInput = document.getElementById('exKg');
+      const exDropdown = document.getElementById('exDropdownList');
+      const toggleExPickerBtn = document.getElementById('toggleExPickerBtn');
+
+      function updateExerciseHelpers() {
+        if (!exNameInput) return;
+        const name = exNameInput.value.trim();
+        const hintEl = document.getElementById('lastLiftHint');
+        const hintTxt = document.getElementById('lastLiftText');
+        const last = name ? getLastLift(getActiveUser().id, name) : null;
+        if (hintEl && hintTxt) {
+          if (last) {
+            hintTxt.textContent = `Last (${last.date}): ${last.kg}kg × ${last.reps} × ${last.sets}`;
+            hintEl.classList.remove('hidden');
+            hintEl.classList.add('flex');
+          } else {
+            hintEl.classList.add('hidden');
+            hintEl.classList.remove('flex');
+          }
+        }
+      }
+
+      function renderExDropdown(filterText = '') {
+        if (!exDropdown) return;
+        const grp = state.exGroupFilter || 'All';
+        const q = filterText.trim().toLowerCase();
+        const source = grp === 'All' ? EXERCISE_CATALOG : { [grp]: EXERCISE_CATALOG[grp] || [] };
+        const rows = [];
+        Object.entries(source).forEach(([groupName, items]) => {
+          items.filter(item => !q || item.toLowerCase().includes(q)).forEach(item => {
+            rows.push(`<button type="button" data-pick-ex="${escapeHtml(item)}" class="pick-ex-row w-full text-left px-2.5 py-2 rounded-lg hover:bg-zinc-800 text-xs font-semibold text-zinc-200 flex items-center justify-between"><span>${escapeHtml(item)}</span><span class="text-[10px] text-zinc-500">${groupName}</span></button>`);
+          });
+        });
+        exDropdown.innerHTML = rows.length ? rows.join('') : '<div class="px-3 py-2 text-xs text-zinc-500">No match — your custom name will be saved.</div>';
+        exDropdown.querySelectorAll('.pick-ex-row').forEach(row => {
+          row.addEventListener('click', () => {
+            exNameInput.value = row.dataset.pickEx;
+            exDropdown.classList.add('hidden');
+            updateExerciseHelpers();
+          });
+        });
+      }
+
+      if (exNameInput && exDropdown) {
+        exNameInput.addEventListener('focus', () => {
+          renderExDropdown(exNameInput.value);
+          exDropdown.classList.remove('hidden');
+        });
+        exNameInput.addEventListener('input', () => {
+          renderExDropdown(exNameInput.value);
+          exDropdown.classList.remove('hidden');
+          updateExerciseHelpers();
+        });
+      }
+      if (toggleExPickerBtn && exDropdown) {
+        toggleExPickerBtn.addEventListener('click', () => {
+          if (exDropdown.classList.contains('hidden')) {
+            renderExDropdown(exNameInput ? exNameInput.value : '');
+            exDropdown.classList.remove('hidden');
+          } else {
+            exDropdown.classList.add('hidden');
+          }
+        });
+      }
+
+      const copyLastBtn = document.getElementById('copyLastLiftBtn');
+      if (copyLastBtn && exNameInput) {
+        copyLastBtn.addEventListener('click', () => {
+          const last = getLastLift(getActiveUser().id, exNameInput.value);
+          if (!last) return;
+          document.getElementById('exKg').value = last.kg;
+          document.getElementById('exReps').value = last.reps;
+          document.getElementById('exSets').value = last.sets;
+          exKgInput.dispatchEvent(new Event('input'));
+        });
+      }
+
+      if (exKgInput) {
+        exKgInput.addEventListener('input', () => {
+          const plateEl = document.getElementById('plateHelperText');
+          if (!plateEl) return;
+          const txt = getPlateBreakdown(exKgInput.value);
+          if (txt) {
+            plateEl.textContent = txt;
+            plateEl.classList.remove('hidden');
+          } else {
+            plateEl.classList.add('hidden');
+          }
+        });
+      }
+
+      const quickMeals = [
+        { name: 'Whey Protein Shake', type: 'Post-Workout', cal: 130, pro: 25, carb: 3, fat: 2 },
+        { name: '4 Eggs + Toast', type: 'Breakfast', cal: 380, pro: 26, carb: 28, fat: 18 },
+        { name: 'Chicken & Rice', type: 'Lunch', cal: 620, pro: 50, carb: 68, fat: 12 },
+        { name: 'Greek Yogurt Bowl', type: 'Snack', cal: 280, pro: 22, carb: 26, fat: 8 }
+      ];
+      document.querySelectorAll('.quick-meal-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const q = quickMeals[parseInt(btn.dataset.quickMeal, 10)];
+          if (!q) return;
+          document.getElementById('mealName').value = q.name;
+          document.getElementById('mealType').value = q.type;
+          document.getElementById('mealCal').value = q.cal;
+          document.getElementById('mealPro').value = q.pro;
+          document.getElementById('mealCarb').value = q.carb;
+          document.getElementById('mealFat').value = q.fat;
+        });
+      });
+
+      document.querySelectorAll('.quick-ex-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const input = document.getElementById('exName');
+          if (input) input.value = btn.dataset.presetEx;
+        });
+      });
+
+      const workoutForm = document.getElementById('workoutForm');
+      if (workoutForm) {
+        workoutForm.addEventListener('submit', e => {
+          e.preventDefault();
+          const user = getActiveUser();
+          const exercise = document.getElementById('exName').value.trim();
+          const kg = parseFloat(document.getElementById('exKg').value);
+          const reps = parseInt(document.getElementById('exReps').value, 10);
+          const sets = parseInt(document.getElementById('exSets').value, 10);
+          const date = document.getElementById('exDate').value || getTodayISO();
+          const notes = document.getElementById('exNotes').value.trim();
+
+          const prevBest = getBestLift(user.id, exercise);
+          state.workouts.push({ id: 'w_' + Date.now(), userId: user.id, date, exercise, kg, reps, sets, notes });
+
+          if (!user.attendanceDays) user.attendanceDays = [];
+          if (!user.attendanceDays.includes(date)) {
+            user.attendanceDays.push(date);
+          }
+
+          saveState();
+          if (kg > prevBest && prevBest > 0) {
+            if (window.confetti) confetti({ particleCount: 90, spread: 75, origin: { y: 0.65 } });
+            showToast(`NEW PR! ${exercise} ${kg} kg!`);
+          } else {
+            showToast(`Logged ${exercise} (${kg}kg × ${reps} × ${sets})`);
+          }
+          render();
+        });
+      }
+
+      document.querySelectorAll('.del-workout-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.workouts = state.workouts.filter(w => w.id !== btn.dataset.delWorkout);
+          saveState();
+          render();
+        });
+      });
+
+      const mealForm = document.getElementById('mealForm');
+      if (mealForm) {
+        mealForm.addEventListener('submit', e => {
+          e.preventDefault();
+          const user = getActiveUser();
+          state.meals.push({
+            id: 'm_' + Date.now(),
+            userId: user.id,
+            date: getTodayISO(),
+            name: document.getElementById('mealName').value.trim(),
+            type: document.getElementById('mealType').value,
+            calories: parseInt(document.getElementById('mealCal').value, 10) || 0,
+            protein: parseInt(document.getElementById('mealPro').value, 10) || 0,
+            carbs: parseInt(document.getElementById('mealCarb').value, 10) || 0,
+            fats: parseInt(document.getElementById('mealFat').value, 10) || 0,
+          });
+          saveState();
+          showToast('Meal logged! +3 pts');
+          render();
+        });
+      }
+
+      document.querySelectorAll('.del-meal-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.meals = state.meals.filter(m => m.id !== btn.dataset.delMeal);
+          saveState();
+          render();
+        });
+      });
+
+
+      const picForm = document.getElementById('picUploadForm');
+      if (picForm) {
+        picForm.addEventListener('submit', e => {
+          e.preventDefault();
+          const file = document.getElementById('picFileInput').files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = ev => {
+            const img = new Image();
+            img.onload = () => {
+              const maxW = 720;
+              const scale = Math.min(1, maxW / img.width);
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.round(img.width * scale);
+              canvas.height = Math.round(img.height * scale);
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              const compressed = canvas.toDataURL('image/jpeg', 0.72);
+              state.pics.unshift({
+                id: 'pic_' + Date.now(),
+                userId: getActiveUser().id,
+                date: getTodayISO(),
+                caption: document.getElementById('picCaption').value.trim(),
+                tag: document.getElementById('picTag').value,
+                dataUrl: compressed,
+                likes: 0
+              });
+              saveState();
+              showToast('Physique pic uploaded!');
+              render();
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      document.querySelectorAll('.like-pic-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pic = state.pics.find(p => p.id === btn.dataset.likePic);
+          if (pic) { pic.likes = (pic.likes || 0) + 1; saveState(); render(); }
+        });
+      });
+
+      document.querySelectorAll('.del-pic-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.pics = state.pics.filter(p => p.id !== btn.dataset.delPic);
+          saveState();
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-open-pic]').forEach(el => {
+        el.addEventListener('click', () => {
+          const pic = state.pics.find(p => p.id === el.dataset.openPic);
+          if (!pic) return;
+          const author = state.users.find(u => u.id === pic.userId) || { name: 'Squad', emoji: '⚡' };
+          document.getElementById('lightboxImg').src = pic.dataUrl;
+          document.getElementById('lightboxMeta').textContent = `${author.name} • ${pic.tag} (${pic.date})`;
+          document.getElementById('lightboxCaption').textContent = pic.caption || 'No caption';
+          document.getElementById('lightboxModal').classList.remove('hidden');
+          document.getElementById('lightboxModal').classList.add('flex');
+        });
+      });
+
+      const chatList = document.getElementById('chatMessagesList');
+      if (chatList) chatList.scrollTop = chatList.scrollHeight;
+
+      const chatForm = document.getElementById('chatForm');
+      if (chatForm) {
+        chatForm.addEventListener('submit', e => {
+          e.preventDefault();
+          const input = document.getElementById('chatInput');
+          const txt = input.value.trim();
+          if (!txt) return;
+          const now = new Date();
+          const time = now.toTimeString().slice(0, 5);
+          state.chat.push({ id: 'c_' + Date.now(), userId: getActiveUser().id, text: txt, time, reactions: {} });
+          saveState();
+          render();
+        });
+      }
+
+      const flexBtn = document.getElementById('shareLatestLiftBtn');
+      if (flexBtn) {
+        flexBtn.addEventListener('click', () => {
+          const user = getActiveUser();
+          const latest = [...state.workouts].filter(w => w.userId === user.id).pop();
+          const txt = latest
+            ? `PR FLEX: Just hit ${latest.exercise} — ${latest.kg} kg × ${latest.reps} reps × ${latest.sets} sets!`
+            : `Checking in with the squad! Let's get it today.`;
+          const time = new Date().toTimeString().slice(0, 5);
+          state.chat.push({ id: 'c_' + Date.now(), userId: user.id, text: txt, time, reactions: { '🔥': 1 } });
+          saveState();
+          render();
+        });
+      }
+
+      document.querySelectorAll('.react-msg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const msg = state.chat.find(m => m.id === btn.dataset.reactMsg);
+          if (!msg) return;
+          if (!msg.reactions) msg.reactions = {};
+          const em = btn.dataset.reactEmoji;
+          msg.reactions[em] = (msg.reactions[em] || 0) + 1;
+          saveState();
+          render();
+        });
+      });
+
+      document.querySelectorAll('.add-water-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = `${getActiveUser().id}_${getTodayISO()}`;
+          state.waterLogs[key] = (state.waterLogs[key] || 0) + parseInt(btn.dataset.addWater, 10);
+          saveState();
+          showToast('Hydration logged.');
+          render();
+        });
+      });
+
+      const resetWaterBtn = document.getElementById('resetWaterBtn');
+      if (resetWaterBtn) {
+        resetWaterBtn.addEventListener('click', () => {
+          const key = `${getActiveUser().id}_${getTodayISO()}`;
+          state.waterLogs[key] = 0;
+          saveState();
+          render();
+        });
+      }
+
+      const remForm = document.getElementById('reminderForm');
+      if (remForm) {
+        remForm.addEventListener('submit', e => {
+          e.preventDefault();
+          state.reminders.push({
+            id: 'r_' + Date.now(),
+            userId: getActiveUser().id,
+            category: document.getElementById('remCat').value,
+            title: document.getElementById('remTitle').value.trim(),
+            time: document.getElementById('remTime').value,
+            enabled: true
+          });
+          saveState();
+          showToast('Reminder saved!');
+          render();
+        });
+      }
+
+      document.querySelectorAll('.toggle-rem-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const r = state.reminders.find(x => x.id === btn.dataset.toggleRem);
+          if (r) { r.enabled = !r.enabled; saveState(); render(); }
+        });
+      });
+
+      document.querySelectorAll('.del-rem-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.reminders = state.reminders.filter(x => x.id !== btn.dataset.delRem);
+          saveState();
+          render();
+        });
+      });
+
+      const testRemBtn = document.getElementById('testReminderBtn');
+      if (testRemBtn) {
+        testRemBtn.addEventListener('click', () => {
+          playChime();
+          showToast(`Reminder Check: Drink water and hit your protein target.`, 'info');
+        });
+      }
+
+    }
+    const TOKEN_KEY = 'ironclad_jwt_token';
+    function getToken() { try { return localStorage.getItem(TOKEN_KEY); } catch (e) { return null; } }
+    function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+
+    async function api(path, method = 'GET', body = null) {
+      const headers = { 'Content-Type': 'application/json' };
+      const t = getToken();
+      if (t) headers['Authorization'] = 'Bearer ' + t;
+      const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : null });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    function openAuthModal(reason = 'Sign in or create an account to save your progress.') {
+      const el = document.getElementById('authScreen');
+      const sub = document.getElementById('authSubtitle');
+      if (sub) sub.textContent = reason;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeAuthModal() {
+      const el = document.getElementById('authScreen');
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function requireAuth(actionLabel = 'save your progress') {
+      if (getToken()) return true;
+      openAuthModal(`Create an account or log in to ${actionLabel}.`);
+      return false;
+    }
+
+    async function syncFromServer() {
+      const token = getToken();
+      if (!token) {
+        render();
+        return;
+      }
+      try {
+        const serverState = await api('/api/state');
+        state = { ...state, ...serverState };
+        closeAuthModal();
+        render();
+        const me = getActiveUser();
+        if (me && me.onboardingDone === false) {
+          openProfileModal(true);
+        }
+      } catch (err) {
+        setToken(null);
+        render();
+        showToast(err.message, 'error');
+      }
+    }
+
+    const origAttach = attachViewListeners;
+    attachViewListeners = function() {
+      origAttach();
+
+      const gatedForms = [
+        ['workoutForm', 'log exercises'],
+        ['mealForm', 'log meals'],
+        ['weightUpdateForm', 'update bodyweight'],
+        ['picUploadForm', 'upload photos'],
+        ['chatForm', 'send chat messages'],
+        ['reminderForm', 'save reminders']
+      ];
+      gatedForms.forEach(([id, label]) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.addEventListener('submit', e => {
+            if (!getToken()) {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+              requireAuth(label);
+            }
+          }, true);
+        }
+      });
+
+      const checkInBtn = document.getElementById('checkInBtn');
+      if (checkInBtn) {
+        checkInBtn.onclick = async () => {
+          if (!requireAuth('check in to the gym')) return;
+          await api('/api/attendance/checkin', 'POST', { date: getTodayISO() }).catch(() => {});
+          syncFromServer();
+        };
+      }
+      const workoutForm = document.getElementById('workoutForm');
+      if (workoutForm) {
+        workoutForm.addEventListener('submit', async () => {
+          if (!getToken()) return;
+          const w = state.workouts[state.workouts.length - 1];
+          if (w) await api('/api/workouts', 'POST', w).then(() => syncFromServer()).catch(() => {});
+        });
+      }
+      const mealForm = document.getElementById('mealForm');
+      if (mealForm) {
+        mealForm.addEventListener('submit', async () => {
+          if (!getToken()) return;
+          const m = state.meals[state.meals.length - 1];
+          if (m) await api('/api/meals', 'POST', m).then(() => syncFromServer()).catch(() => {});
+        });
+      }
+      const bwForm = document.getElementById('weightUpdateForm');
+      if (bwForm) {
+        bwForm.addEventListener('submit', async () => {
+          if (!getToken()) return;
+          await api('/api/bodyweight', 'POST', { date: getTodayISO(), kg: getActiveUser().bodyweight }).catch(() => {});
+        });
+      }
+      const picForm = document.getElementById('picUploadForm');
+      if (picForm) {
+        picForm.addEventListener('submit', async () => {
+          if (!getToken()) return;
+          setTimeout(async () => {
+            const p = state.pics[0];
+            if (p) await api('/api/pics', 'POST', p).then(() => syncFromServer()).catch(() => {});
+          }, 300);
+        });
+      }
+      const chatForm = document.getElementById('chatForm');
+      if (chatForm) {
+        chatForm.addEventListener('submit', async () => {
+          if (!getToken()) return;
+          const c = state.chat[state.chat.length - 1];
+          if (c) await api('/api/chat', 'POST', c).catch(() => {});
+        });
+      }
+      const remForm = document.getElementById('reminderForm');
+      if (remForm) {
+        remForm.addEventListener('submit', async () => {
+          if (!getToken()) return;
+          const r = state.reminders[state.reminders.length - 1];
+          if (r) await api('/api/reminders', 'POST', r).catch(() => {});
+        });
+      }
+      document.querySelectorAll('.toggle-privacy-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!requireAuth('change privacy settings')) return;
+          await api('/api/privacy', 'PATCH', { isPublic: getActiveUser().isPublic }).catch(() => {});
+        });
+      });
+    };
+
+    // Auth Tabs & Forms
+    document.getElementById('showLoginTab').addEventListener('click', () => {
+      document.getElementById('loginForm').classList.remove('hidden');
+      document.getElementById('registerForm').classList.add('hidden');
+      document.getElementById('showLoginTab').className = 'flex-1 py-2 rounded-lg text-xs font-bold bg-blue-500 text-white';
+      document.getElementById('showRegisterTab').className = 'flex-1 py-2 rounded-lg text-xs font-bold text-zinc-400 hover:text-white';
+    });
+    document.getElementById('showRegisterTab').addEventListener('click', () => {
+      document.getElementById('registerForm').classList.remove('hidden');
+      document.getElementById('loginForm').classList.add('hidden');
+      document.getElementById('showRegisterTab').className = 'flex-1 py-2 rounded-lg text-xs font-bold bg-blue-500 text-white';
+      document.getElementById('showLoginTab').className = 'flex-1 py-2 rounded-lg text-xs font-bold text-zinc-400 hover:text-white';
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/auth/login', 'POST', {
+          username: document.getElementById('loginUser').value,
+          password: document.getElementById('loginPass').value
+        });
+        setToken(res.token);
+        showToast('Welcome back!');
+        syncFromServer();
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+
+    document.getElementById('registerForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/auth/register', 'POST', {
+          username: document.getElementById('regUser').value,
+          name: document.getElementById('regName').value,
+          password: document.getElementById('regPass').value
+        });
+        setToken(res.token);
+        showToast('Account created!');
+        syncFromServer();
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      setToken(null);
+      document.getElementById('profileModal').classList.add('hidden');
+      document.getElementById('profileModal').classList.remove('flex');
+      syncFromServer();
+      showToast('Logged out.');
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      syncFromServer();
+      showToast('Synced with server.');
+    });
+
+    // Timer Modal
+    document.getElementById('openTimerBtn').addEventListener('click', () => {
+      document.getElementById('timerModal').classList.remove('hidden');
+      document.getElementById('timerModal').classList.add('flex');
+      updateTimerUI();
+    });
+    document.getElementById('closeTimerBtn').addEventListener('click', () => {
+      document.getElementById('timerModal').classList.add('hidden');
+      document.getElementById('timerModal').classList.remove('flex');
+    });
+    document.querySelectorAll('.timer-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        timerDefault = parseInt(btn.dataset.preset, 10);
+        timerSeconds = timerDefault;
+        updateTimerUI();
+      });
+    });
+    document.getElementById('timerToggleBtn').addEventListener('click', () => {
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+      else {
+        timerInterval = setInterval(() => {
+          timerSeconds--;
+          if (timerSeconds <= 0) { clearInterval(timerInterval); timerInterval = null; timerSeconds = timerDefault; playChime(); showToast('Rest over!'); }
+          updateTimerUI();
+        }, 1000);
+      }
+      updateTimerUI();
+    });
+    document.getElementById('timerResetBtn').addEventListener('click', () => {
+      clearInterval(timerInterval); timerInterval = null; timerSeconds = timerDefault; updateTimerUI();
+    });
+
+    document.getElementById('closeLightboxBtn').addEventListener('click', () => {
+      document.getElementById('lightboxModal').classList.add('hidden');
+      document.getElementById('lightboxModal').classList.remove('flex');
+    });
+
+
+    let pendingAvatarUrl = '';
+
+    function calcBmiValue() {
+      const w = parseFloat(document.getElementById('profWeight').value) || 0;
+      const h = parseFloat(document.getElementById('profHeight').value) || 0;
+      if (w > 0 && h > 0) {
+        document.getElementById('profBmi').value = (w / ((h / 100) ** 2)).toFixed(1);
+      }
+    }
+
+    function openProfileModal(isOnboarding = false) {
+      const me = getActiveUser();
+      if (!me) return;
+      document.getElementById('profileModalTitle').textContent = isOnboarding ? 'Complete Your Profile' : 'Customize Profile';
+      document.getElementById('closeProfileBtn').classList.toggle('hidden', isOnboarding);
+      document.getElementById('profName').value = me.name || '';
+      document.getElementById('profColor').value = getAvatarBg(me);
+      document.getElementById('profWeight').value = me.bodyweight || 72;
+      document.getElementById('profHeight').value = me.heightCm || 175;
+      document.getElementById('profExp').value = me.gymExperience || '3-6 months';
+      document.getElementById('profSplit').value = me.trainingSplit || 'Push / Pull / Legs';
+      document.getElementById('profCal').value = me.calorieGoal || 2600;
+      document.getElementById('profPro').value = me.proteinGoal || 150;
+      document.getElementById('profWater').value = me.waterGoalMl || 3000;
+      document.getElementById('profBio').value = me.bio || '';
+      pendingAvatarUrl = me.avatarUrl || '';
+
+      const prev = document.getElementById('profAvatarPreview');
+      if (pendingAvatarUrl) {
+        prev.innerHTML = `<img src="${pendingAvatarUrl}" class="w-full h-full object-cover" />`;
+      } else {
+        prev.textContent = getInitials(me.name);
+      }
+      calcBmiValue();
+      document.getElementById('profileModal').classList.remove('hidden');
+      document.getElementById('profileModal').classList.add('flex');
+    }
+
+    document.getElementById('closeAuthBtn').addEventListener('click', closeAuthModal);
+    document.getElementById('openProfileBtn').addEventListener('click', () => {
+      if (!requireAuth('access your profile and settings')) return;
+      openProfileModal(false);
+    });
+    document.querySelectorAll('.prof-sec-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.profTab;
+        document.querySelectorAll('.prof-sec-btn').forEach(b => {
+          b.className = b.dataset.profTab === tab
+            ? 'prof-sec-btn py-1.5 rounded-lg text-xs font-bold bg-blue-500 text-white'
+            : 'prof-sec-btn py-1.5 rounded-lg text-xs font-bold text-zinc-400 hover:text-white';
+        });
+        document.getElementById('profSecInfo').classList.toggle('hidden', tab !== 'info');
+        document.getElementById('profSecStats').classList.toggle('hidden', tab !== 'stats');
+        document.getElementById('profSecAccount').classList.toggle('hidden', tab !== 'account');
+        document.getElementById('saveProfileBtn').classList.toggle('hidden', tab === 'account');
+      });
+    });
+    document.getElementById('closeProfileBtn').addEventListener('click', () => {
+      document.getElementById('profileModal').classList.add('hidden');
+      document.getElementById('profileModal').classList.remove('flex');
+    });
+    document.getElementById('profWeight').addEventListener('input', calcBmiValue);
+    document.getElementById('profHeight').addEventListener('input', calcBmiValue);
+
+    // resize profile picture before uploading
+    document.getElementById('profAvatarInput').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          const size = 256;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          const minDim = Math.min(img.width, img.height);
+          const sx = (img.width - minDim) / 2;
+          const sy = (img.height - minDim) / 2;
+          ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+          pendingAvatarUrl = canvas.toDataURL('image/jpeg', 0.78);
+          document.getElementById('profAvatarPreview').innerHTML = `<img src="${pendingAvatarUrl}" class="w-full h-full object-cover" />`;
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('profileForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      try {
+        await api('/api/profile', 'PUT', {
+          name: document.getElementById('profName').value,
+          badgeColor: document.getElementById('profColor').value,
+          bodyweight: document.getElementById('profWeight').value,
+          heightCm: document.getElementById('profHeight').value,
+          bmi: document.getElementById('profBmi').value,
+          gymExperience: document.getElementById('profExp').value,
+          trainingSplit: document.getElementById('profSplit').value,
+          calorieGoal: document.getElementById('profCal').value,
+          proteinGoal: document.getElementById('profPro').value,
+          waterGoalMl: document.getElementById('profWater').value,
+          bio: document.getElementById('profBio').value,
+          avatarUrl: pendingAvatarUrl
+        });
+        document.getElementById('profileModal').classList.add('hidden');
+        document.getElementById('profileModal').classList.remove('flex');
+        showToast('Profile saved.');
+        syncFromServer();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    window.addEventListener('load', () => {
+      syncFromServer();
+      updateTimerUI();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,481 @@
+require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const cors = require('cors');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const initSqlJs = require('sql.js');
+const { Pool } = require('pg');
+
+const PORT = process.env.PORT || 4000;
+const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production';
+const DATABASE_URL = process.env.DATABASE_URL || '';
+const DATA_DIR = path.join(__dirname, 'data');
+const DB_PATH = path.join(DATA_DIR, 'ironclad.db');
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: '10mb' }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+let usePg = Boolean(DATABASE_URL);
+let pgPool = null;
+let sqliteDb = null;
+
+function persistSqlite() {
+  if (!sqliteDb) return;
+  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+  const data = sqliteDb.export();
+  fs.writeFileSync(DB_PATH, Buffer.from(data));
+}
+
+// converts ? placeholders to $1, $2, ... when running against Postgres
+function toPgSql(sql) {
+  let idx = 0;
+  return sql.replace(/\?/g, () => `$${++idx}`);
+}
+
+async function queryAll(sql, params = []) {
+  if (usePg) {
+    const res = await pgPool.query(toPgSql(sql), params);
+    return res.rows;
+  }
+  const stmt = sqliteDb.prepare(sql);
+  stmt.bind(params);
+  const rows = [];
+  while (stmt.step()) rows.push(stmt.getAsObject());
+  stmt.free();
+  return rows;
+}
+
+async function queryOne(sql, params = []) {
+  const rows = await queryAll(sql, params);
+  return rows[0] || null;
+}
+
+async function runSql(sql, params = []) {
+  if (usePg) {
+    await pgPool.query(toPgSql(sql), params);
+    return;
+  }
+  sqliteDb.run(sql, params);
+  persistSqlite();
+}
+
+function authMiddleware(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token) return res.status(401).json({ error: 'Missing authentication token.' });
+  try {
+    req.user = jwt.verify(token, JWT_SECRET);
+    next();
+  } catch (err) {
+    return res.status(401).json({ error: 'Session expired. Please log in again.' });
+  }
+}
+
+async function initDatabase() {
+  const schemaStatements = [
+    `CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      username TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      badge_color TEXT DEFAULT 'bg-blue-500',
+      bodyweight REAL DEFAULT 72,
+      height_cm REAL DEFAULT 175,
+      bmi REAL DEFAULT 23.5,
+      gym_experience TEXT DEFAULT '3-6 months',
+      training_split TEXT DEFAULT 'Push / Pull / Legs',
+      bio TEXT DEFAULT '',
+      avatar_url TEXT DEFAULT '',
+      onboarding_done INTEGER DEFAULT 0,
+      calorie_goal INTEGER DEFAULT 2600,
+      protein_goal INTEGER DEFAULT 150,
+      water_goal_ml INTEGER DEFAULT 3000,
+      is_public INTEGER DEFAULT 1,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS attendance (
+      user_id TEXT NOT NULL,
+      date TEXT NOT NULL,
+      PRIMARY KEY (user_id, date)
+    )`,
+    `CREATE TABLE IF NOT EXISTS workouts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      date TEXT NOT NULL,
+      exercise TEXT NOT NULL,
+      kg REAL NOT NULL,
+      reps INTEGER NOT NULL,
+      sets INTEGER NOT NULL,
+      notes TEXT DEFAULT ''
+    )`,
+    `CREATE TABLE IF NOT EXISTS meals (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      date TEXT NOT NULL,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      calories INTEGER DEFAULT 0,
+      protein INTEGER DEFAULT 0,
+      carbs INTEGER DEFAULT 0,
+      fats INTEGER DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS weight_logs (
+      user_id TEXT NOT NULL,
+      date TEXT NOT NULL,
+      kg REAL NOT NULL,
+      PRIMARY KEY (user_id, date)
+    )`,
+    `CREATE TABLE IF NOT EXISTS water_logs (
+      user_id TEXT NOT NULL,
+      date TEXT NOT NULL,
+      ml INTEGER NOT NULL,
+      PRIMARY KEY (user_id, date)
+    )`,
+    `CREATE TABLE IF NOT EXISTS pics (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      date TEXT NOT NULL,
+      caption TEXT DEFAULT '',
+      tag TEXT DEFAULT 'Pump Check',
+      data_url TEXT NOT NULL,
+      likes INTEGER DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS chat_messages (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      text TEXT NOT NULL,
+      time TEXT NOT NULL,
+      reactions TEXT DEFAULT '{}'
+    )`,
+    `CREATE TABLE IF NOT EXISTS reminders (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      category TEXT NOT NULL,
+      title TEXT NOT NULL,
+      time TEXT NOT NULL,
+      enabled INTEGER DEFAULT 1
+    )`
+  ];
+
+  if (usePg) {
+    pgPool = new Pool({
+      connectionString: DATABASE_URL,
+      ssl: { rejectUnauthorized: false }
+    });
+    for (const stmt of schemaStatements) {
+      await pgPool.query(stmt);
+    }
+    console.log('Connected to PostgreSQL cloud database.');
+    return;
+  }
+
+  const SQL = await initSqlJs();
+  if (fs.existsSync(DB_PATH)) {
+    sqliteDb = new SQL.Database(fs.readFileSync(DB_PATH));
+  } else {
+    sqliteDb = new SQL.Database();
+  }
+  for (const stmt of schemaStatements) {
+    sqliteDb.run(stmt);
+  }
+  // upgrade older local sqlite files if columns are missing
+  const cols = (await queryAll('PRAGMA table_info(users)')).map(c => c.name);
+  const additions = [
+    ['height_cm', 'REAL DEFAULT 175'],
+    ['bmi', 'REAL DEFAULT 23.5'],
+    ['gym_experience', "TEXT DEFAULT '3-6 months'"],
+    ['training_split', "TEXT DEFAULT 'Push / Pull / Legs'"],
+    ['bio', "TEXT DEFAULT ''"],
+    ['avatar_url', "TEXT DEFAULT ''"],
+    ['onboarding_done', 'INTEGER DEFAULT 0']
+  ];
+  for (const [name, def] of additions) {
+    if (!cols.includes(name)) sqliteDb.run(`ALTER TABLE users ADD COLUMN ${name} ${def}`);
+  }
+  persistSqlite();
+  console.log('Connected to local SQLite database (data/ironclad.db).');
+}
+
+async function startServer() {
+  await initDatabase();
+
+  app.post('/api/auth/register', async (req, res) => {
+    try {
+      const { username, name, password } = req.body;
+      if (!username || !name || !password || password.length < 4) {
+        return res.status(400).json({ error: 'Username, name, and password (min 4 chars) are required.' });
+      }
+      const cleanUser = String(username).trim().toLowerCase();
+      const existing = await queryOne('SELECT id FROM users WHERE username = ?', [cleanUser]);
+      if (existing) return res.status(409).json({ error: 'That username is already taken.' });
+
+      const id = 'u_' + Date.now();
+      const hash = await bcrypt.hash(password, 10);
+      await runSql(
+        'INSERT INTO users (id, username, name, password_hash, onboarding_done) VALUES (?, ?, ?, ?, 0)',
+        [id, cleanUser, String(name).trim(), hash]
+      );
+      const token = jwt.sign({ id, username: cleanUser }, JWT_SECRET, { expiresIn: '30d' });
+      res.status(201).json({ token, userId: id });
+    } catch (err) {
+      res.status(500).json({ error: 'Registration failed.' });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    try {
+      const { username, password } = req.body;
+      const cleanUser = String(username || '').trim().toLowerCase();
+      const user = await queryOne('SELECT * FROM users WHERE username = ?', [cleanUser]);
+      if (!user) return res.status(401).json({ error: 'Invalid username or password.' });
+      const ok = await bcrypt.compare(String(password || ''), user.password_hash);
+      if (!ok) return res.status(401).json({ error: 'Invalid username or password.' });
+      const token = jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '30d' });
+      res.json({ token, userId: user.id });
+    } catch (err) {
+      res.status(500).json({ error: 'Login failed.' });
+    }
+  });
+
+  app.put('/api/profile', authMiddleware, async (req, res) => {
+    try {
+      const {
+        name, badgeColor, bodyweight, heightCm, bmi,
+        gymExperience, trainingSplit, bio, avatarUrl,
+        calorieGoal, proteinGoal, waterGoalMl
+      } = req.body;
+
+      const current = await queryOne('SELECT * FROM users WHERE id = ?', [req.user.id]);
+      if (!current) return res.status(404).json({ error: 'User not found.' });
+
+      const bw = Number(bodyweight) || current.bodyweight || 72;
+      const ht = Number(heightCm) || current.height_cm || 175;
+      const computedBmi = Number(bmi) || Number((bw / ((ht / 100) ** 2)).toFixed(1));
+
+      await runSql(
+        `UPDATE users SET
+          name = ?, badge_color = ?, bodyweight = ?, height_cm = ?, bmi = ?,
+          gym_experience = ?, training_split = ?, bio = ?, avatar_url = ?,
+          calorie_goal = ?, protein_goal = ?, water_goal_ml = ?, onboarding_done = 1
+         WHERE id = ?`,
+        [
+          name ? String(name).trim() : current.name,
+          badgeColor || current.badge_color,
+          bw,
+          ht,
+          computedBmi,
+          gymExperience || current.gym_experience,
+          trainingSplit || current.training_split,
+          bio !== undefined ? String(bio).trim() : current.bio,
+          avatarUrl !== undefined ? avatarUrl : current.avatar_url,
+          Number(calorieGoal) || current.calorie_goal,
+          Number(proteinGoal) || current.protein_goal,
+          Number(waterGoalMl) || current.water_goal_ml,
+          req.user.id
+        ]
+      );
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to update profile.' });
+    }
+  });
+
+  app.get('/api/state', authMiddleware, async (req, res) => {
+    try {
+      const meId = req.user.id;
+      const rawUsers = await queryAll(`
+        SELECT id, username, name, badge_color, bodyweight, height_cm, bmi,
+               gym_experience, training_split, bio, avatar_url, onboarding_done,
+               calorie_goal, protein_goal, water_goal_ml, is_public
+        FROM users
+      `);
+      const attendanceRows = await queryAll('SELECT user_id, date FROM attendance');
+      const publicUserIds = new Set(rawUsers.filter(u => u.is_public === 1 || u.id === meId).map(u => u.id));
+
+      const users = rawUsers.map(u => ({
+        id: u.id,
+        username: u.username,
+        name: u.name,
+        emoji: u.badge_color,
+        bodyweight: u.bodyweight,
+        heightCm: u.height_cm,
+        bmi: u.bmi,
+        gymExperience: u.gym_experience,
+        trainingSplit: u.training_split,
+        bio: u.bio,
+        avatarUrl: u.avatar_url,
+        onboardingDone: u.onboarding_done === 1,
+        calorieGoal: u.calorie_goal,
+        proteinGoal: u.protein_goal,
+        waterGoalMl: u.water_goal_ml,
+        isPublic: u.is_public === 1,
+        attendanceDays: attendanceRows.filter(a => a.user_id === u.id).map(a => a.date),
+        baseScore: 0
+      }));
+
+      const workouts = (await queryAll('SELECT * FROM workouts'))
+        .filter(w => publicUserIds.has(w.user_id))
+        .map(w => ({ id: w.id, userId: w.user_id, date: w.date, exercise: w.exercise, kg: w.kg, reps: w.reps, sets: w.sets, notes: w.notes }));
+
+      const meals = (await queryAll('SELECT * FROM meals'))
+        .filter(m => publicUserIds.has(m.user_id))
+        .map(m => ({ id: m.id, userId: m.user_id, date: m.date, name: m.name, type: m.type, calories: m.calories, protein: m.protein, carbs: m.carbs, fats: m.fats }));
+
+      const weightLogs = {};
+      (await queryAll('SELECT * FROM weight_logs')).forEach(r => {
+        if (publicUserIds.has(r.user_id)) weightLogs[`${r.user_id}_${r.date}`] = r.kg;
+      });
+
+      const waterLogs = {};
+      (await queryAll('SELECT * FROM water_logs WHERE user_id = ?', [meId])).forEach(r => {
+        waterLogs[`${r.user_id}_${r.date}`] = r.ml;
+      });
+
+      const pics = (await queryAll('SELECT * FROM pics ORDER BY id DESC')).map(p => ({
+        id: p.id, userId: p.user_id, date: p.date, caption: p.caption, tag: p.tag, dataUrl: p.data_url, likes: p.likes
+      }));
+
+      const chat = (await queryAll('SELECT * FROM chat_messages ORDER BY id ASC')).map(c => ({
+        id: c.id, userId: c.user_id, text: c.text, time: c.time, reactions: JSON.parse(c.reactions || '{}')
+      }));
+
+      const reminders = (await queryAll('SELECT * FROM reminders WHERE user_id = ?', [meId])).map(r => ({
+        id: r.id, userId: r.user_id, category: r.category, title: r.title, time: r.time, enabled: r.enabled === 1
+      }));
+
+      res.json({ activeUserId: meId, users, workouts, meals, weightLogs, waterLogs, pics, chat, reminders });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to load state.' });
+    }
+  });
+
+  app.post('/api/workouts', authMiddleware, async (req, res) => {
+    const { date, exercise, kg, reps, sets, notes } = req.body;
+    const id = 'w_' + Date.now();
+    await runSql('INSERT INTO workouts (id, user_id, date, exercise, kg, reps, sets, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, req.user.id, date, exercise, Number(kg), Number(reps), Number(sets), notes || '']);
+    await runSql('INSERT INTO attendance (user_id, date) VALUES (?, ?) ON CONFLICT (user_id, date) DO NOTHING',
+      [req.user.id, date]);
+    res.status(201).json({ id });
+  });
+
+  app.delete('/api/workouts/:id', authMiddleware, async (req, res) => {
+    await runSql('DELETE FROM workouts WHERE id = ? AND user_id = ?', [req.params.id, req.user.id]);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/attendance/checkin', authMiddleware, async (req, res) => {
+    const { date } = req.body;
+    await runSql('INSERT INTO attendance (user_id, date) VALUES (?, ?) ON CONFLICT (user_id, date) DO NOTHING',
+      [req.user.id, date]);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/meals', authMiddleware, async (req, res) => {
+    const { date, name, type, calories, protein, carbs, fats } = req.body;
+    const id = 'm_' + Date.now();
+    await runSql('INSERT INTO meals (id, user_id, date, name, type, calories, protein, carbs, fats) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, req.user.id, date, name, type, Number(calories) || 0, Number(protein) || 0, Number(carbs) || 0, Number(fats) || 0]);
+    res.status(201).json({ id });
+  });
+
+  app.delete('/api/meals/:id', authMiddleware, async (req, res) => {
+    await runSql('DELETE FROM meals WHERE id = ? AND user_id = ?', [req.params.id, req.user.id]);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/bodyweight', authMiddleware, async (req, res) => {
+    const { date, kg } = req.body;
+    await runSql('UPDATE users SET bodyweight = ? WHERE id = ?', [Number(kg), req.user.id]);
+    await runSql(
+      'INSERT INTO weight_logs (user_id, date, kg) VALUES (?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET kg = EXCLUDED.kg',
+      [req.user.id, date, Number(kg)]
+    );
+    res.json({ ok: true });
+  });
+
+  app.post('/api/water', authMiddleware, async (req, res) => {
+    const { date, ml } = req.body;
+    await runSql(
+      'INSERT INTO water_logs (user_id, date, ml) VALUES (?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET ml = EXCLUDED.ml',
+      [req.user.id, date, Number(ml) || 0]
+    );
+    res.json({ ok: true });
+  });
+
+  app.patch('/api/privacy', authMiddleware, async (req, res) => {
+    const isPublic = req.body.isPublic ? 1 : 0;
+    await runSql('UPDATE users SET is_public = ? WHERE id = ?', [isPublic, req.user.id]);
+    res.json({ isPublic: isPublic === 1 });
+  });
+
+  app.post('/api/pics', authMiddleware, async (req, res) => {
+    const { date, caption, tag, dataUrl } = req.body;
+    const id = 'pic_' + Date.now();
+    await runSql('INSERT INTO pics (id, user_id, date, caption, tag, data_url, likes) VALUES (?, ?, ?, ?, ?, ?, 0)',
+      [id, req.user.id, date, caption || '', tag || 'Pump Check', dataUrl]);
+    res.status(201).json({ id });
+  });
+
+  app.post('/api/pics/:id/like', authMiddleware, async (req, res) => {
+    await runSql('UPDATE pics SET likes = likes + 1 WHERE id = ?', [req.params.id]);
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/pics/:id', authMiddleware, async (req, res) => {
+    await runSql('DELETE FROM pics WHERE id = ? AND user_id = ?', [req.params.id, req.user.id]);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/chat', authMiddleware, async (req, res) => {
+    const { text, time } = req.body;
+    const id = 'c_' + Date.now();
+    await runSql('INSERT INTO chat_messages (id, user_id, text, time, reactions) VALUES (?, ?, ?, ?, ?)',
+      [id, req.user.id, text, time, '{}']);
+    res.status(201).json({ id });
+  });
+
+  app.post('/api/chat/:id/react', authMiddleware, async (req, res) => {
+    const msg = await queryOne('SELECT reactions FROM chat_messages WHERE id = ?', [req.params.id]);
+    if (!msg) return res.status(404).json({ error: 'Message not found.' });
+    const reactions = JSON.parse(msg.reactions || '{}');
+    const em = req.body.emoji;
+    reactions[em] = (reactions[em] || 0) + 1;
+    await runSql('UPDATE chat_messages SET reactions = ? WHERE id = ?', [JSON.stringify(reactions), req.params.id]);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/reminders', authMiddleware, async (req, res) => {
+    const { category, title, time } = req.body;
+    const id = 'r_' + Date.now();
+    await runSql('INSERT INTO reminders (id, user_id, category, title, time, enabled) VALUES (?, ?, ?, ?, ?, 1)',
+      [id, req.user.id, category, title, time]);
+    res.status(201).json({ id });
+  });
+
+  app.patch('/api/reminders/:id/toggle', authMiddleware, async (req, res) => {
+    const r = await queryOne('SELECT enabled FROM reminders WHERE id = ? AND user_id = ?', [req.params.id, req.user.id]);
+    if (!r) return res.status(404).json({ error: 'Reminder not found.' });
+    await runSql('UPDATE reminders SET enabled = ? WHERE id = ? AND user_id = ?', [r.enabled ? 0 : 1, req.params.id, req.user.id]);
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/reminders/:id', authMiddleware, async (req, res) => {
+    await runSql('DELETE FROM reminders WHERE id = ? AND user_id = ?', [req.params.id, req.user.id]);
+    res.json({ ok: true });
+  });
+
+  app.get('*', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  });
+
+  app.listen(PORT, () => {
+    console.log(`IRONCLAD server running at http://localhost:${PORT}`);
+  });
+}
+
+startServer();
