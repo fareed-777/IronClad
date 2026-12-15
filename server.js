@@ -11,6 +11,15 @@ const { Pool } = require('pg');
 const PORT = process.env.PORT || 4000;
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production';
 const DATABASE_URL = process.env.DATABASE_URL || '';
+const ADMIN_USERNAMES = new Set(
+  (process.env.ADMIN_USERNAMES || '')
+    .split(',')
+    .map(s => s.trim().toLowerCase())
+    .filter(Boolean)
+);
+function isAdminUsername(username) {
+  return Boolean(username && ADMIN_USERNAMES.has(String(username).trim().toLowerCase()));
+}
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_PATH = path.join(DATA_DIR, 'ironclad.db');
 
@@ -63,16 +72,28 @@ async function runSql(sql, params = []) {
   persistSqlite();
 }
 
-function authMiddleware(req, res, next) {
+async function authMiddleware(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) return res.status(401).json({ error: 'Missing authentication token.' });
   try {
-    req.user = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, JWT_SECRET);
+    await ensureDb();
+    const dbUser = await queryOne('SELECT id, username, is_banned FROM users WHERE id = ?', [decoded.id]);
+    if (!dbUser) return res.status(401).json({ error: 'Account no longer exists.' });
+    if (Number(dbUser.is_banned) === 1) return res.status(403).json({ error: 'This account has been banned.' });
+    req.user = { id: dbUser.id, username: dbUser.username };
     next();
   } catch (err) {
     return res.status(401).json({ error: 'Session expired. Please log in again.' });
   }
+}
+
+function adminMiddleware(req, res, next) {
+  if (!isAdminUsername(req.user?.username)) {
+    return res.status(403).json({ error: 'Admin access required.' });
+  }
+  next();
 }
 
 async function initDatabase() {
@@ -95,6 +116,7 @@ async function initDatabase() {
       protein_goal INTEGER DEFAULT 150,
       water_goal_ml INTEGER DEFAULT 3000,
       is_public INTEGER DEFAULT 1,
+      is_banned INTEGER DEFAULT 0,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`,
     `CREATE TABLE IF NOT EXISTS attendance (
@@ -169,6 +191,7 @@ async function initDatabase() {
     for (const stmt of schemaStatements) {
       await pgPool.query(stmt);
     }
+    await pgPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned INTEGER DEFAULT 0');
     console.log('Connected to PostgreSQL cloud database.');
     return;
   }
@@ -191,7 +214,8 @@ async function initDatabase() {
     ['training_split', "TEXT DEFAULT 'Push / Pull / Legs'"],
     ['bio', "TEXT DEFAULT ''"],
     ['avatar_url', "TEXT DEFAULT ''"],
-    ['onboarding_done', 'INTEGER DEFAULT 0']
+    ['onboarding_done', 'INTEGER DEFAULT 0'],
+    ['is_banned', 'INTEGER DEFAULT 0']
   ];
   for (const [name, def] of additions) {
     if (!cols.includes(name)) sqliteDb.run(`ALTER TABLE users ADD COLUMN ${name} ${def}`);
@@ -200,8 +224,20 @@ async function initDatabase() {
   console.log('Connected to local SQLite database (data/ironclad.db).');
 }
 
-async function startServer() {
-  await initDatabase();
+let dbReadyPromise = null;
+function ensureDb() {
+  if (!dbReadyPromise) dbReadyPromise = initDatabase();
+  return dbReadyPromise;
+}
+
+app.use('/api', async (req, res, next) => {
+  try {
+    await ensureDb();
+    next();
+  } catch (err) {
+    res.status(500).json({ error: 'Database connection failed.' });
+  }
+});
 
   app.post('/api/auth/register', async (req, res) => {
     try {
@@ -234,6 +270,7 @@ async function startServer() {
       if (!user) return res.status(401).json({ error: 'Invalid username or password.' });
       const ok = await bcrypt.compare(String(password || ''), user.password_hash);
       if (!ok) return res.status(401).json({ error: 'Invalid username or password.' });
+      if (Number(user.is_banned) === 1) return res.status(403).json({ error: 'This account has been banned.' });
       const token = jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '30d' });
       res.json({ token, userId: user.id });
     } catch (err) {
@@ -292,6 +329,7 @@ async function startServer() {
                gym_experience, training_split, bio, avatar_url, onboarding_done,
                calorie_goal, protein_goal, water_goal_ml, is_public
         FROM users
+        WHERE COALESCE(is_banned, 0) = 0
       `);
       const attendanceRows = await queryAll('SELECT user_id, date FROM attendance');
       const publicUserIds = new Set(rawUsers.filter(u => u.is_public === 1 || u.id === meId).map(u => u.id));
@@ -347,7 +385,7 @@ async function startServer() {
         id: r.id, userId: r.user_id, category: r.category, title: r.title, time: r.time, enabled: r.enabled === 1
       }));
 
-      res.json({ activeUserId: meId, users, workouts, meals, weightLogs, waterLogs, pics, chat, reminders });
+      res.json({ activeUserId: meId, meIsAdmin: isAdminUsername(req.user.username), users, workouts, meals, weightLogs, waterLogs, pics, chat, reminders });
     } catch (err) {
       res.status(500).json({ error: 'Failed to load state.' });
     }
@@ -469,13 +507,71 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.get('*', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+
+  app.get('/api/admin/users', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      const users = await queryAll(`
+        SELECT u.id, u.username, u.name, COALESCE(u.is_banned, 0) AS is_banned, u.is_public, u.created_at,
+               (SELECT COUNT(*) FROM workouts w WHERE w.user_id = u.id) AS workout_count,
+               (SELECT COUNT(*) FROM pics p WHERE p.user_id = u.id) AS pic_count
+        FROM users u
+        ORDER BY u.created_at DESC
+      `);
+      res.json({ users: users.map(u => ({
+        id: u.id,
+        username: u.username,
+        name: u.name,
+        isBanned: Number(u.is_banned) === 1,
+        isPublic: Number(u.is_public) === 1,
+        workoutCount: Number(u.workout_count) || 0,
+        picCount: Number(u.pic_count) || 0,
+        createdAt: u.created_at
+      })) });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to load users.' });
+    }
   });
 
-  app.listen(PORT, () => {
-    console.log(`IRONCLAD server running at http://localhost:${PORT}`);
+  app.post('/api/admin/users/:id/ban', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      const targetId = req.params.id;
+      if (targetId === req.user.id) {
+        return res.status(400).json({ error: 'You cannot ban your own account.' });
+      }
+      const banned = req.body.banned ? 1 : 0;
+      await runSql('UPDATE users SET is_banned = ? WHERE id = ?', [banned, targetId]);
+      res.json({ ok: true, isBanned: banned === 1 });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to update ban status.' });
+    }
+  });
+
+  app.delete('/api/admin/users/:id', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      const targetId = req.params.id;
+      if (targetId === req.user.id) {
+        return res.status(400).json({ error: 'You cannot delete your own account.' });
+      }
+      for (const table of ['attendance', 'workouts', 'meals', 'weight_logs', 'water_logs', 'pics', 'chat_messages', 'reminders']) {
+        await runSql(`DELETE FROM ${table} WHERE user_id = ?`, [targetId]);
+      }
+      await runSql('DELETE FROM users WHERE id = ?', [targetId]);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to delete user.' });
+    }
+  });
+
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+if (require.main === module) {
+  ensureDb().then(() => {
+    app.listen(PORT, () => {
+      console.log(`IRONCLAD server running at http://localhost:${PORT}`);
+    });
   });
 }
 
-startServer();
+module.exports = app;

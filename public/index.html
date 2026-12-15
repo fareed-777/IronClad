@@ -7,7 +7,6 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>IRONCLAD // Squad Gym &amp; Grindset Tracker</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0f19'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='28' fill='%233b82f6'%3EIC%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
@@ -359,6 +358,16 @@
             <button type="button" id="logoutBtn" class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-bold text-rose-300 transition">
               Log Out
             </button>
+          </div>
+          <div id="adminPanelSection" class="hidden p-3.5 rounded-xl bg-zinc-900/90 border border-orange-500/40 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-xs font-black text-orange-400">Admin Panel</div>
+                <div class="text-[11px] text-zinc-400">Ban or remove registered users.</div>
+              </div>
+              <button type="button" id="adminRefreshBtn" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-bold text-zinc-200 transition">Refresh</button>
+            </div>
+            <div id="adminUsersList" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
           </div>
         </div>
 
@@ -2434,6 +2443,88 @@
       } catch (err) { showToast(err.message, 'error'); }
     });
 
+    async function loadAdminUsers() {
+      const listEl = document.getElementById('adminUsersList');
+      if (!listEl || !state.meIsAdmin) return;
+      listEl.innerHTML = '<div class="text-[11px] text-zinc-400">Loading users...</div>';
+      try {
+        const data = await api('/api/admin/users');
+        if (!data.users || !data.users.length) {
+          listEl.innerHTML = '<div class="text-[11px] text-zinc-500">No users found.</div>';
+          return;
+        }
+        listEl.innerHTML = data.users.map(u => {
+          const isMe = u.id === state.activeUserId;
+          const statusTag = u.isBanned
+            ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px] font-bold">Banned</span>'
+            : '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-bold">Active</span>';
+          const actions = isMe
+            ? '<span class="text-[10px] font-bold text-blue-400">You</span>'
+            : `<div class="flex items-center gap-1.5">
+                <button type="button" data-admin-ban="${u.id}" data-banned="${u.isBanned ? '1' : '0'}" class="px-2 py-1 rounded-lg text-[10px] font-bold ${u.isBanned ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30' : 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'} transition">${u.isBanned ? 'Unban' : 'Ban'}</button>
+                <button type="button" data-admin-del="${u.id}" data-username="${escapeHtml(u.username)}" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 transition">Delete</button>
+              </div>`;
+          return `<div class="p-2.5 rounded-lg bg-zinc-950/80 border border-zinc-800 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-bold text-white truncate">${escapeHtml(u.name)}</span>
+                ${statusTag}
+              </div>
+              <div class="text-[10px] text-zinc-400 truncate">@${escapeHtml(u.username)} · ${u.workoutCount} lifts · ${u.picCount} pics</div>
+            </div>
+            ${actions}
+          </div>`;
+        }).join('');
+
+        listEl.querySelectorAll('[data-admin-ban]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const uid = btn.dataset.adminBan;
+            const nextBanned = btn.dataset.banned !== '1';
+            try {
+              await api(`/api/admin/users/${uid}/ban`, 'POST', { banned: nextBanned });
+              showToast(nextBanned ? 'User banned.' : 'User unbanned.');
+              await loadAdminUsers();
+              await syncFromServer();
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          });
+        });
+
+        listEl.querySelectorAll('[data-admin-del]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const uid = btn.dataset.adminDel;
+            const uname = btn.dataset.username;
+            if (btn.dataset.armed !== '1') {
+              btn.dataset.armed = '1';
+              btn.textContent = 'Sure?';
+              btn.classList.add('bg-rose-600', 'text-white');
+              setTimeout(() => {
+                if (btn.isConnected && btn.dataset.armed === '1') {
+                  btn.dataset.armed = '0';
+                  btn.textContent = 'Delete';
+                  btn.classList.remove('bg-rose-600', 'text-white');
+                }
+              }, 3500);
+              return;
+            }
+            try {
+              await api(`/api/admin/users/${uid}`, 'DELETE');
+              showToast(`Deleted @${uname}.`);
+              await loadAdminUsers();
+              await syncFromServer();
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          });
+        });
+      } catch (err) {
+        listEl.innerHTML = `<div class="text-[11px] text-rose-400">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    document.getElementById('adminRefreshBtn')?.addEventListener('click', loadAdminUsers);
+
     document.getElementById('logoutBtn').addEventListener('click', () => {
       setToken(null);
       document.getElementById('profileModal').classList.add('hidden');
@@ -2521,6 +2612,8 @@
         prev.textContent = getInitials(me.name);
       }
       calcBmiValue();
+      const adminSec = document.getElementById('adminPanelSection');
+      if (adminSec) adminSec.classList.toggle('hidden', !state.meIsAdmin);
       document.getElementById('profileModal').classList.remove('hidden');
       document.getElementById('profileModal').classList.add('flex');
     }
@@ -2542,6 +2635,7 @@
         document.getElementById('profSecStats').classList.toggle('hidden', tab !== 'stats');
         document.getElementById('profSecAccount').classList.toggle('hidden', tab !== 'account');
         document.getElementById('saveProfileBtn').classList.toggle('hidden', tab === 'account');
+        if (tab === 'account' && state.meIsAdmin) loadAdminUsers();
       });
     });
     document.getElementById('closeProfileBtn').addEventListener('click', () => {
