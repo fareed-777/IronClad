@@ -2,10 +2,13 @@
   "version": 2,
   "builds": [
     { "src": "server.js", "use": "@vercel/node" },
-    { "src": "public/index.html", "use": "@vercel/static" }
+    { "src": "public/**", "use": "@vercel/static" }
   ],
   "routes": [
     { "src": "/api/(.*)", "dest": "/server.js" },
+    { "src": "/favicon.png", "dest": "/public/favicon.png" },
+    { "src": "/favicon.ico", "dest": "/public/favicon.ico" },
+    { "src": "/logo.png", "dest": "/public/logo.png" },
     { "src": "/(.*)", "dest": "/public/index.html" }
   ]
 }
