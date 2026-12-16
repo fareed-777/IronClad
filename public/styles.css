@@ -332,3 +332,35 @@ table{border-collapse:collapse}
 @media (min-width:640px){.sm\:col-span-1{grid-column:span 1 / span 1}.sm\:col-span-2{grid-column:span 2 / span 2}.sm\:col-span-4{grid-column:span 4 / span 4}.sm\:grid-cols-12{grid-template-columns:repeat(12,minmax(0,1fr))}.sm\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.sm\:p-4{padding:1rem}.sm\:p-6{padding:1.5rem}.sm\:px-6{padding-inline:1.5rem}.sm\:py-3{padding-block:0.75rem}.sm\:py-5{padding-block:1.25rem}.sm\:right-4{right:1rem}.sm\:text-2xl{font-size:1.5rem;line-height:2rem}.sm\:text-lg{font-size:1.125rem;line-height:1.75rem}.sm\:text-sm{font-size:0.875rem;line-height:1.25rem}.sm\:text-xl{font-size:1.25rem;line-height:1.75rem}}
 @media (min-width:768px){.md\:block{display:block}.md\:bottom-5{bottom:1.25rem}.md\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.md\:h-\[72vh\]{height:72vh}.md\:hidden{display:none}.md\:pb-12{padding-bottom:3rem}}
 @media (min-width:1024px){.lg\:col-span-2{grid-column:span 2 / span 2}.lg\:col-span-5{grid-column:span 5 / span 5}.lg\:col-span-7{grid-column:span 7 / span 7}.lg\:grid-cols-12{grid-template-columns:repeat(12,minmax(0,1fr))}.lg\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.lg\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.w-6{width:1.5rem}.h-6{height:1.5rem}
+.w-8{width:2rem}.h-8{height:2rem}
+.rounded-bl-sm{border-bottom-left-radius:0.125rem}
+.rounded-br-sm{border-bottom-right-radius:0.125rem}
+.bg-\[\#0e172c\]\/95{background-color:rgba(14,23,44,0.95)}
+.bg-\[\#14213D\]\/70{background-color:rgba(20,33,61,0.7)}
+.bg-\[\#1a294a\]\/90{background-color:rgba(26,41,74,0.9)}
+.bg-\[\#FCA311\]\/20{background-color:rgba(252,163,17,0.2)}
+.bg-blue-400{background-color:rgb(96,165,250)}
+.bg-rose-400{background-color:rgb(251,113,133)}
+.bg-cyan-950\/95{background-color:rgba(8,51,68,0.95)}
+.bg-rose-950\/95{background-color:rgba(76,5,25,0.95)}
+.bg-indigo-500\/15{background-color:rgba(99,102,241,0.15)}
+.bg-slate-500\/15{background-color:rgba(100,116,139,0.15)}
+.bg-zinc-700\/30{background-color:rgba(63,63,70,0.3)}
+.border-\[\#FCA311\]{border-color:rgb(252,163,17)}
+.border-\[\#FCA311\]\/40{border-color:rgba(252,163,17,0.4)}
+.border-blue-500\/50{border-color:rgba(59,130,246,0.5)}
+.border-cyan-500\/50{border-color:rgba(6,182,212,0.5)}
+.border-indigo-400\/40{border-color:rgba(129,140,248,0.4)}
+.border-rose-500\/50{border-color:rgba(244,63,94,0.5)}
+.border-sky-400\/40{border-color:rgba(56,189,248,0.4)}
+.border-slate-400\/40{border-color:rgba(148,163,184,0.4)}
+.border-zinc-600\/40{border-color:rgba(82,82,91,0.4)}
+.hover\:border-\[\#FCA311\]:hover{border-color:rgb(252,163,17)}
+.hover\:text-\[\#E5E5E5\]:hover{color:rgb(229,229,229)}
+.hover\:text-zinc-100:hover{color:rgb(244,244,245)}
+.text-blue-200{color:rgb(191,219,254)}
+.text-cyan-200{color:rgb(165,243,252)}
+.text-indigo-300{color:rgb(165,180,252)}
+.text-rose-200{color:rgb(254,205,211)}
+.text-slate-300{color:rgb(203,213,225)}
