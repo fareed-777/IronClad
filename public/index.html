@@ -12,27 +12,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
-          colors: {
-            obsidian: '#000000',
-            panel: '#14213D',
-            card: '#14213D',
-            cobalt: '#FCA311',
-            blaze: '#FCA311',
-          }
-        }
-      }
-    };
-  </script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
+  <link rel="dns-prefetch" href="https://unpkg.com" />
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script defer src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <style>
     html { -webkit-tap-highlight-color: transparent; }
     button, a, select { touch-action: manipulation; }
@@ -1293,7 +1278,7 @@
 
                     <div class="smooth-collapse ${isMonthOpen ? 'open' : ''}">
                       <div>
-                        <div class="p-3 pt-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 border-t border-[#E5E5E5]/15/70">
+                        <div class="p-3 pt-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 border-t border-[#E5E5E5]/15">
                           ${mDates.map(d => {
                             const weekday = getWeekdayName(d);
                             const dayW = userWorkouts.filter(w => w.date === d);
@@ -1727,6 +1712,7 @@
       `;
     }
     function initTabCharts() {
+      if (!window.Chart) return;
       destroyCharts();
       if (state.activeTab === 'log') {
         const ctx = document.getElementById('volumeChart');
@@ -1907,6 +1893,7 @@
           moreOverlay?.classList.add('hidden');
           saveState();
           render();
+          if (state.activeTab === 'pics') loadPicsIfNeeded();
         });
       });
 
@@ -2358,6 +2345,37 @@
       return false;
     }
 
+    let picsLoaded = false;
+    let picsLoading = false;
+
+    async function loadPicsIfNeeded(force = false) {
+      if (!getToken() || picsLoading) return;
+      if (picsLoaded && !force) return;
+      picsLoading = true;
+      try {
+        const data = await api('/api/pics');
+        state.pics = data.pics || [];
+        picsLoaded = true;
+        if (state.activeTab === 'pics') render();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        picsLoading = false;
+      }
+    }
+
+    // Hydrate cached state immediately on open so UI appears before network finishes
+    (function hydrateCachedState() {
+      if (!getToken()) return;
+      try {
+        const raw = localStorage.getItem('kohfit_cached_state');
+        if (raw) {
+          const cached = JSON.parse(raw);
+          state = { ...state, ...cached };
+        }
+      } catch (_) {}
+    })();
+
     async function syncFromServer() {
       const token = getToken();
       if (!token) {
@@ -2366,15 +2384,21 @@
       }
       try {
         const serverState = await api('/api/state');
-        state = { ...state, ...serverState };
+        state = { ...state, ...serverState, pics: state.pics || [] };
+        try {
+          const { pics, ...lightState } = serverState;
+          localStorage.setItem('kohfit_cached_state', JSON.stringify(lightState));
+        } catch (_) {}
         closeAuthModal();
         render();
+        if (state.activeTab === 'pics') loadPicsIfNeeded(true);
         const me = getActiveUser();
         if (me && me.onboardingDone === false) {
           openProfileModal(true);
         }
       } catch (err) {
         setToken(null);
+        localStorage.removeItem('kohfit_cached_state');
         render();
         showToast(err.message, 'error');
       }
@@ -2410,7 +2434,9 @@
         checkInBtn.onclick = async () => {
           if (!requireAuth('check in to the gym')) return;
           await api('/api/attendance/checkin', 'POST', { date: getTodayISO() }).catch(() => {});
-          syncFromServer();
+          if (getToken()) render();
+    syncFromServer();
+    window.addEventListener('load', () => { if (window.lucide) lucide.createIcons(); if (window.Chart) initTabCharts(); });
         };
       }
       const workoutForm = document.getElementById('workoutForm');

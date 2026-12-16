@@ -6,9 +6,10 @@
   ],
   "routes": [
     { "src": "/api/(.*)", "dest": "/server.js" },
-    { "src": "/favicon.png", "dest": "/public/favicon.png" },
-    { "src": "/favicon.ico", "dest": "/public/favicon.ico" },
-    { "src": "/logo.png", "dest": "/public/logo.png" },
+    { "src": "/styles.css", "headers": { "cache-control": "public, max-age=86400" }, "dest": "/public/styles.css" },
+    { "src": "/favicon.png", "headers": { "cache-control": "public, max-age=604800" }, "dest": "/public/favicon.png" },
+    { "src": "/favicon.ico", "headers": { "cache-control": "public, max-age=604800" }, "dest": "/public/favicon.ico" },
+    { "src": "/logo.png", "headers": { "cache-control": "public, max-age=604800" }, "dest": "/public/logo.png" },
     { "src": "/(.*)", "dest": "/public/index.html" }
   ]
 }

@@ -26,7 +26,7 @@ const DB_PATH = path.join(DATA_DIR, 'ironclad.db');
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1d' }));
 
 let usePg = Boolean(DATABASE_URL);
 let pgPool = null;
@@ -186,12 +186,26 @@ async function initDatabase() {
   if (usePg) {
     pgPool = new Pool({
       connectionString: DATABASE_URL,
-      ssl: { rejectUnauthorized: false }
+      ssl: { rejectUnauthorized: false },
+      max: 5,
+      idleTimeoutMillis: 10000,
+      connectionTimeoutMillis: 8000
     });
     for (const stmt of schemaStatements) {
       await pgPool.query(stmt);
     }
     await pgPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned INTEGER DEFAULT 0');
+    const idxStatements = [
+      'CREATE INDEX IF NOT EXISTS idx_workouts_user_id ON workouts(user_id)',
+      'CREATE INDEX IF NOT EXISTS idx_meals_user_id ON meals(user_id)',
+      'CREATE INDEX IF NOT EXISTS idx_pics_user_id ON pics(user_id)',
+      'CREATE INDEX IF NOT EXISTS idx_reminders_user_id ON reminders(user_id)',
+      'CREATE INDEX IF NOT EXISTS idx_attendance_user_id ON attendance(user_id)',
+      'CREATE INDEX IF NOT EXISTS idx_weight_logs_user_id ON weight_logs(user_id)'
+    ];
+    for (const idxSql of idxStatements) {
+      await pgPool.query(idxSql);
+    }
     console.log('Connected to PostgreSQL cloud database.');
     return;
   }
@@ -324,15 +338,38 @@ app.use('/api', async (req, res, next) => {
   app.get('/api/state', authMiddleware, async (req, res) => {
     try {
       const meId = req.user.id;
-      const rawUsers = await queryAll(`
-        SELECT id, username, name, badge_color, bodyweight, height_cm, bmi,
-               gym_experience, training_split, bio, avatar_url, onboarding_done,
-               calorie_goal, protein_goal, water_goal_ml, is_public
-        FROM users
-        WHERE COALESCE(is_banned, 0) = 0
-      `);
-      const attendanceRows = await queryAll('SELECT user_id, date FROM attendance');
+      const [
+        rawUsers,
+        attendanceRows,
+        rawWorkouts,
+        rawMeals,
+        rawWeights,
+        rawWaters,
+        rawChat,
+        rawReminders
+      ] = await Promise.all([
+        queryAll(`
+          SELECT id, username, name, badge_color, bodyweight, height_cm, bmi,
+                 gym_experience, training_split, bio, avatar_url, onboarding_done,
+                 calorie_goal, protein_goal, water_goal_ml, is_public
+          FROM users
+          WHERE COALESCE(is_banned, 0) = 0
+        `),
+        queryAll('SELECT user_id, date FROM attendance'),
+        queryAll('SELECT id, user_id, date, exercise, kg, reps, sets, notes FROM workouts'),
+        queryAll('SELECT id, user_id, date, name, type, calories, protein, carbs, fats FROM meals'),
+        queryAll('SELECT user_id, date, kg FROM weight_logs'),
+        queryAll('SELECT user_id, date, ml FROM water_logs WHERE user_id = ?', [meId]),
+        queryAll('SELECT id, user_id, text, time, reactions FROM (SELECT id, user_id, text, time, reactions FROM chat_messages ORDER BY id DESC LIMIT 50) recent ORDER BY id ASC'),
+        queryAll('SELECT id, user_id, category, title, time, enabled FROM reminders WHERE user_id = ?', [meId])
+      ]);
+
       const publicUserIds = new Set(rawUsers.filter(u => u.is_public === 1 || u.id === meId).map(u => u.id));
+      const attendanceMap = {};
+      attendanceRows.forEach(a => {
+        if (!attendanceMap[a.user_id]) attendanceMap[a.user_id] = [];
+        attendanceMap[a.user_id].push(a.date);
+      });
 
       const users = rawUsers.map(u => ({
         id: u.id,
@@ -351,43 +388,58 @@ app.use('/api', async (req, res, next) => {
         proteinGoal: u.protein_goal,
         waterGoalMl: u.water_goal_ml,
         isPublic: u.is_public === 1,
-        attendanceDays: attendanceRows.filter(a => a.user_id === u.id).map(a => a.date),
+        attendanceDays: attendanceMap[u.id] || [],
         baseScore: 0
       }));
 
-      const workouts = (await queryAll('SELECT * FROM workouts'))
+      const workouts = rawWorkouts
         .filter(w => publicUserIds.has(w.user_id))
         .map(w => ({ id: w.id, userId: w.user_id, date: w.date, exercise: w.exercise, kg: w.kg, reps: w.reps, sets: w.sets, notes: w.notes }));
 
-      const meals = (await queryAll('SELECT * FROM meals'))
+      const meals = rawMeals
         .filter(m => publicUserIds.has(m.user_id))
         .map(m => ({ id: m.id, userId: m.user_id, date: m.date, name: m.name, type: m.type, calories: m.calories, protein: m.protein, carbs: m.carbs, fats: m.fats }));
 
       const weightLogs = {};
-      (await queryAll('SELECT * FROM weight_logs')).forEach(r => {
+      rawWeights.forEach(r => {
         if (publicUserIds.has(r.user_id)) weightLogs[`${r.user_id}_${r.date}`] = r.kg;
       });
 
       const waterLogs = {};
-      (await queryAll('SELECT * FROM water_logs WHERE user_id = ?', [meId])).forEach(r => {
+      rawWaters.forEach(r => {
         waterLogs[`${r.user_id}_${r.date}`] = r.ml;
       });
 
-      const pics = (await queryAll('SELECT * FROM pics ORDER BY id DESC')).map(p => ({
-        id: p.id, userId: p.user_id, date: p.date, caption: p.caption, tag: p.tag, dataUrl: p.data_url, likes: p.likes
-      }));
-
-      const chat = (await queryAll('SELECT * FROM chat_messages ORDER BY id ASC')).map(c => ({
+      const chat = rawChat.map(c => ({
         id: c.id, userId: c.user_id, text: c.text, time: c.time, reactions: JSON.parse(c.reactions || '{}')
       }));
 
-      const reminders = (await queryAll('SELECT * FROM reminders WHERE user_id = ?', [meId])).map(r => ({
+      const reminders = rawReminders.map(r => ({
         id: r.id, userId: r.user_id, category: r.category, title: r.title, time: r.time, enabled: r.enabled === 1
       }));
 
-      res.json({ activeUserId: meId, meIsAdmin: isAdminUsername(req.user.username), users, workouts, meals, weightLogs, waterLogs, pics, chat, reminders });
+      res.json({ activeUserId: meId, meIsAdmin: isAdminUsername(req.user.username), users, workouts, meals, weightLogs, waterLogs, chat, reminders });
     } catch (err) {
       res.status(500).json({ error: 'Failed to load state.' });
+    }
+  });
+
+  app.get('/api/pics', authMiddleware, async (req, res) => {
+    try {
+      const rows = await queryAll(`
+        SELECT p.id, p.user_id, p.date, p.caption, p.tag, p.data_url, p.likes
+        FROM pics p
+        JOIN users u ON u.id = p.user_id
+        WHERE COALESCE(u.is_banned, 0) = 0
+        ORDER BY p.id DESC
+      `);
+      res.json({
+        pics: rows.map(p => ({
+          id: p.id, userId: p.user_id, date: p.date, caption: p.caption, tag: p.tag, dataUrl: p.data_url, likes: p.likes
+        }))
+      });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to load photos.' });
     }
   });
 
