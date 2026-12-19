@@ -322,7 +322,7 @@ app.use('/api', async (req, res, next) => {
           gymExperience || current.gym_experience,
           trainingSplit || current.training_split,
           bio !== undefined ? String(bio).trim() : current.bio,
-          avatarUrl !== undefined ? avatarUrl : current.avatar_url,
+          avatarUrl !== undefined ? (String(avatarUrl).startsWith('data:image/') || avatarUrl === '' ? String(avatarUrl) : current.avatar_url) : current.avatar_url,
           Number(calorieGoal) || current.calorie_goal,
           Number(proteinGoal) || current.protein_goal,
           Number(waterGoalMl) || current.water_goal_ml,
@@ -505,9 +505,13 @@ app.use('/api', async (req, res, next) => {
 
   app.post('/api/pics', authMiddleware, async (req, res) => {
     const { date, caption, tag, dataUrl } = req.body;
+    const cleanUrl = String(dataUrl || '');
+    if (!cleanUrl.startsWith('data:image/')) {
+      return res.status(400).json({ error: 'Invalid image format.' });
+    }
     const id = 'pic_' + Date.now();
     await runSql('INSERT INTO pics (id, user_id, date, caption, tag, data_url, likes) VALUES (?, ?, ?, ?, ?, ?, 0)',
-      [id, req.user.id, date, caption || '', tag || 'Pump Check', dataUrl]);
+      [id, req.user.id, String(date || '').slice(0, 20), String(caption || '').slice(0, 200), String(tag || 'Pump Check').slice(0, 40), cleanUrl]);
     res.status(201).json({ id });
   });
 
@@ -522,10 +526,12 @@ app.use('/api', async (req, res, next) => {
   });
 
   app.post('/api/chat', authMiddleware, async (req, res) => {
-    const { text, time } = req.body;
+    const cleanText = String(req.body.text || '').trim().slice(0, 500);
+    if (!cleanText) return res.status(400).json({ error: 'Message cannot be empty.' });
+    const cleanTime = String(req.body.time || '').trim().slice(0, 30);
     const id = 'c_' + Date.now();
     await runSql('INSERT INTO chat_messages (id, user_id, text, time, reactions) VALUES (?, ?, ?, ?, ?)',
-      [id, req.user.id, text, time, '{}']);
+      [id, req.user.id, cleanText, cleanTime, '{}']);
     res.status(201).json({ id });
   });
 
@@ -590,6 +596,11 @@ app.use('/api', async (req, res, next) => {
       if (targetId === req.user.id) {
         return res.status(400).json({ error: 'You cannot ban your own account.' });
       }
+      const targetUser = await queryOne('SELECT id, username FROM users WHERE id = ?', [targetId]);
+      if (!targetUser) return res.status(404).json({ error: 'User not found.' });
+      if (isAdminUsername(targetUser.username)) {
+        return res.status(403).json({ error: 'You cannot ban another admin.' });
+      }
       const banned = req.body.banned ? 1 : 0;
       await runSql('UPDATE users SET is_banned = ? WHERE id = ?', [banned, targetId]);
       res.json({ ok: true, isBanned: banned === 1 });
@@ -603,6 +614,11 @@ app.use('/api', async (req, res, next) => {
       const targetId = req.params.id;
       if (targetId === req.user.id) {
         return res.status(400).json({ error: 'You cannot delete your own account.' });
+      }
+      const targetUser = await queryOne('SELECT id, username FROM users WHERE id = ?', [targetId]);
+      if (!targetUser) return res.status(404).json({ error: 'User not found.' });
+      if (isAdminUsername(targetUser.username)) {
+        return res.status(403).json({ error: 'You cannot delete another admin.' });
       }
       for (const table of ['attendance', 'workouts', 'meals', 'weight_logs', 'water_logs', 'pics', 'chat_messages', 'reminders']) {
         await runSql(`DELETE FROM ${table} WHERE user_id = ?`, [targetId]);

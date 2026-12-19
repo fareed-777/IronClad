@@ -4,8 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
-  <meta name="theme-color" content="#0e172c" />
-  <meta name="theme-color" content="#0e172c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="KOHFIT" />
@@ -30,7 +28,6 @@
       input, select, textarea { font-size: 16px !important; }
     }
     .pb-safe { padding-bottom: max(0.45rem, env(safe-area-inset-bottom)); }
-    header { padding-top: env(safe-area-inset-top); }
     button:focus-visible, input:focus-visible, select:focus-visible {
       outline: 2px solid #FCA311;
       outline-offset: 2px;
@@ -144,6 +141,7 @@
         <div>
           <label class="block text-xs font-semibold text-[#E5E5E5]/70 mb-1">Password (min 4 chars)</label>
           <input id="regPass" type="password" minlength="4" required placeholder="••••••••" class="w-full px-3 py-2.5 rounded-xl bg-[#0e172c] border border-[#E5E5E5]/20 text-sm focus:outline-none focus:border-[#FCA311]" />
+          <p class="text-[11px] text-[#FCA311] mt-1">Don't reuse your real password — pick a simple one just for KOHFIT.</p>
         </div>
         <button type="submit" class="w-full py-2.5 rounded-xl bg-[#FCA311] hover:bg-[#fbbf24] text-black font-black text-sm transition">Create Account</button>
       </form>
@@ -563,8 +561,8 @@
       return (u && u.emoji && u.emoji.startsWith('bg-')) ? u.emoji : 'bg-blue-500';
     }
     function renderAvatar(u, sizeClass = 'w-8 h-8 text-sm rounded-lg') {
-      if (u && u.avatarUrl) {
-        return `<img src="${u.avatarUrl}" alt="${escapeHtml(u.name)}" class="${sizeClass} object-cover shrink-0" />`;
+      if (u && safeImgSrc(u.avatarUrl)) {
+        return `<img src="${safeImgSrc(u.avatarUrl)}" alt="${escapeHtml(u.name)}" class="${sizeClass} object-cover shrink-0" />`;
       }
       return `<span class="${sizeClass} ${getAvatarBg(u)} text-white font-black inline-flex items-center justify-center shrink-0">${getInitials(u ? u.name : 'U')}</span>`;
     }
@@ -672,7 +670,13 @@
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function safeImgSrc(url) {
+      const s = String(url || '').trim();
+      return s.startsWith('data:image/') || s.startsWith('https://') ? escapeHtml(s) : '';
     }
 
     function destroyCharts() {
@@ -724,7 +728,7 @@
       if (openProfBtn) {
         if (me && getToken()) {
           openProfBtn.innerHTML = me.avatarUrl
-            ? `<img src="${me.avatarUrl}" alt="Profile" class="w-full h-full object-cover" />`
+            ? `<img src="${safeImgSrc(me.avatarUrl)}" alt="Profile" class="w-full h-full object-cover" />`
             : `<span class="w-full h-full ${getAvatarBg(me)} text-white text-xs font-black flex items-center justify-center">${getInitials(me.name)}</span>`;
         } else {
           openProfBtn.innerHTML = '<i data-lucide="user" class="w-4 h-4"></i>';
@@ -1542,7 +1546,7 @@
                 return `
                   <div class="glass rounded-2xl overflow-hidden flex flex-col">
                     <div class="relative aspect-[4/3] bg-[#0e172c] cursor-pointer overflow-hidden group" data-open-pic="${p.id}">
-                      <img src="${p.dataUrl}" alt="${escapeHtml(p.caption)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+                      <img src="${safeImgSrc(p.dataUrl)}" alt="${escapeHtml(p.caption)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
                       <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-black/70 text-[#FCA311] border border-blue-500/30">${escapeHtml(p.tag)}</span>
                     </div>
                     <div class="p-3.5 flex-1 flex flex-col justify-between gap-2">
@@ -1593,7 +1597,7 @@
               const isMe = m.userId === user.id;
               return `
                 <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'}">
-                  <div class="text-[11px] text-[#E5E5E5]/70 mb-1 px-1">${escapeHtml(author.name)} • ${m.time}</div>
+                  <div class="text-[11px] text-[#E5E5E5]/70 mb-1 px-1">${escapeHtml(author.name)} • ${escapeHtml(m.time)}</div>
                   <div class="max-w-[85%] px-4 py-2.5 rounded-2xl text-sm ${
                     isMe ? 'bg-[#FCA311] text-black font-semibold rounded-br-sm' : 'bg-[#1a294a]/90 text-zinc-100 rounded-bl-sm'
                   }">
@@ -1696,7 +1700,7 @@
                       <span class="w-9 h-9 rounded-xl bg-[#1a294a] flex items-center justify-center text-[#FCA311]"><i data-lucide="${catIcon[r.category] || 'clock'}" class="w-4 h-4"></i></span>
                       <div>
                         <div class="font-bold text-sm text-white">${escapeHtml(r.title)}</div>
-                        <div class="text-xs text-[#E5E5E5]/70">Daily at <span class="text-[#FCA311] font-bold">${r.time}</span></div>
+                        <div class="text-xs text-[#E5E5E5]/70">Daily at <span class="text-[#FCA311] font-bold">${escapeHtml(r.time)}</span></div>
                       </div>
                     </div>
                     <div class="flex items-center gap-2">
@@ -2707,7 +2711,7 @@
 
       const prev = document.getElementById('profAvatarPreview');
       if (pendingAvatarUrl) {
-        prev.innerHTML = `<img src="${pendingAvatarUrl}" class="w-full h-full object-cover" />`;
+        prev.innerHTML = `<img src="${safeImgSrc(pendingAvatarUrl)}" class="w-full h-full object-cover" />`;
       } else {
         prev.textContent = getInitials(me.name);
       }
@@ -2763,7 +2767,7 @@
           const sy = (img.height - minDim) / 2;
           ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
           pendingAvatarUrl = canvas.toDataURL('image/jpeg', 0.78);
-          document.getElementById('profAvatarPreview').innerHTML = `<img src="${pendingAvatarUrl}" class="w-full h-full object-cover" />`;
+          document.getElementById('profAvatarPreview').innerHTML = `<img src="${safeImgSrc(pendingAvatarUrl)}" class="w-full h-full object-cover" />`;
         };
         img.src = ev.target.result;
       };
