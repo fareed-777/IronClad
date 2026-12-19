@@ -6,7 +6,11 @@
   ],
   "routes": [
     { "src": "/api/(.*)", "dest": "/server.js" },
-    { "src": "/styles.css", "headers": { "cache-control": "public, max-age=0" }, "dest": "/public/styles.css" },
+    { "src": "/sw.js", "headers": { "cache-control": "public, max-age=0, must-revalidate" }, "dest": "/public/sw.js" },
+    { "src": "/manifest.json", "headers": { "cache-control": "public, max-age=3600" }, "dest": "/public/manifest.json" },
+    { "src": "/styles.css", "headers": { "cache-control": "public, max-age=86400" }, "dest": "/public/styles.css" },
+    { "src": "/icon-192.png", "headers": { "cache-control": "public, max-age=604800" }, "dest": "/public/icon-192.png" },
+    { "src": "/icon-512.png", "headers": { "cache-control": "public, max-age=604800" }, "dest": "/public/icon-512.png" },
     { "src": "/favicon.png", "headers": { "cache-control": "public, max-age=604800" }, "dest": "/public/favicon.png" },
     { "src": "/favicon.ico", "headers": { "cache-control": "public, max-age=604800" }, "dest": "/public/favicon.ico" },
     { "src": "/logo.png", "headers": { "cache-control": "public, max-age=604800" }, "dest": "/public/logo.png" },

@@ -6,9 +6,12 @@
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="KOHFIT" />
   <title>KOHFIT</title>
-  <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="shortcut icon" href="/favicon.ico" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="shortcut icon" href="favicon.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
@@ -70,7 +73,7 @@
       <!-- Brand -->
       <div class="flex items-center gap-2.5">
         <div class="w-10 h-10 flex items-center justify-center text-white shrink-0">
-          <img src="/logo.png" alt="KOHFIT" class="w-full h-full object-contain" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />
+          <img src="logo.png" alt="KOHFIT" class="w-full h-full object-contain" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />
           <i data-lucide="dumbbell" class="w-5 h-5 hidden"></i>
         </div>
         <span class="font-black tracking-tight text-base sm:text-lg text-white">KOHFIT</span>
@@ -100,7 +103,7 @@
       <button id="closeAuthBtn" aria-label="Close" class="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-[#1a294a] text-[#E5E5E5]/70"><i data-lucide="x" class="w-4 h-4"></i></button>
       <div class="flex items-center gap-2.5 mb-5">
         <div class="w-10 h-10 flex items-center justify-center text-white shrink-0">
-          <img src="/logo.png" alt="KOHFIT" class="w-full h-full object-contain" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />
+          <img src="logo.png" alt="KOHFIT" class="w-full h-full object-contain" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />
           <i data-lucide="dumbbell" class="w-5 h-5 hidden"></i>
         </div>
         <div>
@@ -2793,6 +2796,9 @@
     window.addEventListener('load', () => {
       syncFromServer();
       updateTimerUI();
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
     });
   </script>
 </body>
